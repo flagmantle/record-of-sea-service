@@ -2785,13 +2785,16 @@
   var QUICK_DUTIES = ['D', 'GPH', 'INW', 'C', 'EIC', 'EW', 'E/ED', 'AE/ED', 'AEIC'];
   function dutyName(c) { var d = DUTY_CATEGORIES.filter(function (k) { return k.code === c; })[0]; return d ? d.name : c; }
   var quickOverlay = $('quickOverlay'), quickSheet = $('quickSheet'), quickBody = $('quickBody');
-  var qk = { vessel: '', duties: ['D'], when: 'today', date: '', days: 1, nu: false, tally: true, vl: '', vp: '', vprop: 'I', vid: '' };
+  var qk = { vessel: '', duties: ['D'], when: 'today', date: '', days: 1, nu: false, tally: true, unit: 'days', vl: '', vp: '', vprop: 'I', vid: '' };
   function isoDay(d) { var z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); }
   function quickVessels() {
     var m = {};
     entries.slice().sort(function (a, b) { return (a.end || a.start || '').localeCompare(b.end || b.start || ''); }).forEach(function (e) { if (e.vessel) m[e.vessel] = e; });
     return Object.keys(m).map(function (k) { return m[k]; }).reverse().slice(0, 6);
   }
+  function quickN() { return Math.max(1, (Number(qk.days) || 1) * (qk.unit === 'weeks' ? 7 : 1)); }
+  function quickLabel() { var k = Math.max(1, Number(qk.days) || 1); return qk.unit === 'weeks' ? 'Add ' + k + ' week' + (k === 1 ? '' : 's') + ' (' + (k * 7) + ' days)' : 'Add ' + k + ' day' + (k === 1 ? '' : 's'); }
+  function isoAddDays(iso, n) { var d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return isoDay(d); }
   function quickDateISO() { return qk.when === 'today' ? isoDay(new Date()) : qk.when === 'yesterday' ? isoDay(new Date(Date.now() - 86400000)) : qk.when === 'pick' ? qk.date : ''; }
   function quickMode(c) { return qk.nu ? (DUTY_CATEGORIES.filter(function (k) { return k.code === c; })[0] || {}).group === 'Engineering' ? 'NUE' : 'NUD' : 'VU'; }
   function quickMatchFor(c) {
@@ -2818,18 +2821,19 @@
     h += '<div class="form-card"><p class="section-title">When</p><div class="role-chips">' + [['today', 'Today'], ['yesterday', 'Yesterday'], ['pick', 'Pick a date'], ['none', 'No exact date']].map(function (w) { return '<button type="button" data-qw="' + w[0] + '"' + (qk.when === w[0] ? ' class="on"' : '') + '>' + w[1] + '</button>'; }).join('') + '</div>' +
       (qk.when === 'pick' ? '<div class="field" style="margin-top:10px;"><input type="date" id="qkDate" value="' + escapeHtml(qk.date) + '" max="' + isoDay(new Date()) + '" /></div>' : '') +
       (qk.when === 'none' ? '<p class="field-hint" style="margin:10px 0 0;">For older service where you only know roughly how many days. You can add dates later.</p>' : '') +
-      '<p class="section-title" style="margin-top:16px;">Days</p><div class="qk-step"><button type="button" id="qkMinus" aria-label="One less">−</button><input type="number" inputmode="numeric" id="qkDays" min="1" value="' + qk.days + '" /><button type="button" id="qkPlus" aria-label="One more">+</button></div>' +
+      '<div class="qk-unit"><p class="section-title" style="margin:16px 0 8px;">How long</p><div class="role-chips"><button type="button" data-qu="days"' + (qk.unit === 'days' ? ' class="on"' : '') + '>Days</button><button type="button" data-qu="weeks"' + (qk.unit === 'weeks' ? ' class="on"' : '') + '>Weeks</button></div></div><div class="qk-step" style="margin-top:10px;"><button type="button" id="qkMinus" aria-label="One less">−</button><input type="number" inputmode="numeric" id="qkDays" min="1" value="' + qk.days + '" /><button type="button" id="qkPlus" aria-label="One more">+</button></div>' +
+      (qk.unit === 'weeks' ? '<p class="field-hint" style="margin:8px 0 0;"><span class="qk-wk">' + (Number(qk.days) || 1) * 7 + ' days</span>' + (qk.when === 'none' ? '.' : ', counted back from the date you chose. Good for swing work.') + '</p>' : '') +
       '<label class="set-row" style="margin-top:12px;"><span class="n">Not underway<small>Alongside, refit or maintenance. AMSA caps how many of these count.</small></span><input type="checkbox" class="switch" id="qkNu"' + (qk.nu ? ' checked' : '') + ' /></label>';
     var m = quickMatch();
     if (m) h += '<label class="set-row"><span class="n">Add to your existing entry<small>' + escapeHtml(m.vessel) + ' · ' + qk.duties.map(dutyName).join(' + ') + ' · ' + Number(m.days) + ' days so far</small></span><input type="checkbox" class="switch" id="qkTally"' + (qk.tally ? ' checked' : '') + ' /></label>';
     h += '</div>';
     quickBody.innerHTML = h;
-    var n = Math.max(1, Number(qk.days) || 1); $('quickSave').textContent = 'Add ' + n + ' day' + (n === 1 ? '' : 's'); $('quickSave').disabled = !qk.vessel.trim() || (qk.when === 'pick' && !qk.date);
+    $('quickSave').textContent = quickLabel(); $('quickSave').disabled = !qk.vessel.trim() || (qk.when === 'pick' && !qk.date);
   }
   function openQuick() {
     try { var sv = JSON.parse(localStorage.getItem(QUICK_KEY) || 'null'); if (sv) { qk.vessel = sv.vessel || ''; qk.duties = sv.duties && sv.duties.length ? sv.duties : ['D']; qk.nu = false; } } catch (e) {}
     var vs = quickVessels(); if (!vs.length) qk.vessel = qk.vessel || ''; else if (!vs.some(function (e) { return e.vessel === qk.vessel; })) qk.vessel = vs[0].vessel;
-    qk.when = 'today'; qk.days = 1; qk.date = ''; qk.newv = false; qk.tally = true; qk.vl = ''; qk.vp = ''; qk.vprop = 'I'; qk.vid = '';
+    qk.when = 'today'; qk.unit = 'days'; qk.days = 1; qk.date = ''; qk.newv = false; qk.tally = true; qk.vl = ''; qk.vp = ''; qk.vprop = 'I'; qk.vid = '';
     drawQuick(); document.body.style.overflow = 'hidden'; quickOverlay.classList.add('open'); fx('open');
   }
   function closeQuick() { quickOverlay.classList.remove('open'); quickSheet.style.transform = ''; document.body.style.overflow = ''; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
@@ -2838,13 +2842,14 @@
     if (b.hasAttribute('data-qv')) { var v = b.getAttribute('data-qv'); if (v === '__new') { qk.vessel = ''; qk.newv = true; } else { qk.vessel = v; qk.newv = false; } drawQuick(); fx('tick'); }
     else if (b.hasAttribute('data-qd')) { var c = b.getAttribute('data-qd'), i = qk.duties.indexOf(c); if (i !== -1) { if (qk.duties.length > 1) qk.duties.splice(i, 1); } else if (qk.duties.length < 2) qk.duties.push(c); else qk.duties = [qk.duties[1], c]; drawQuick(); fx('tick'); }
     else if (b.hasAttribute('data-qw')) { qk.when = b.getAttribute('data-qw'); drawQuick(); fx('tick'); }
+    else if (b.hasAttribute('data-qu')) { qk.unit = b.getAttribute('data-qu'); drawQuick(); fx('tick'); }
     else if (b.id === 'qkMinus') { qk.days = Math.max(1, (Number(qk.days) || 1) - 1); drawQuick(); fx('tick'); }
-    else if (b.id === 'qkPlus') { qk.days = Math.min(3650, (Number(qk.days) || 1) + 1); drawQuick(); fx('tick'); }
+    else if (b.id === 'qkPlus') { qk.days = Math.min(520, (Number(qk.days) || 1) + 1); drawQuick(); fx('tick'); }
   });
   quickBody.addEventListener('input', function (ev) {
     var t = ev.target;
     if (t.id === 'qkVessel') { qk.vessel = t.value; $('quickSave').disabled = !qk.vessel.trim() || (qk.when === 'pick' && !qk.date); }
-    else if (t.id === 'qkDays') { qk.days = t.value === '' ? '' : Math.min(3650, Math.max(0, Math.floor(Number(t.value) || 0))); var n = Number(qk.days) || 0; $('quickSave').textContent = 'Add ' + (n || 1) + ' day' + (n === 1 ? '' : 's'); }
+    else if (t.id === 'qkDays') { qk.days = t.value === '' ? '' : Math.min(520, Math.max(0, Math.floor(Number(t.value) || 0))); $('quickSave').textContent = quickLabel(); if (qk.unit === 'weeks') { var wh = quickBody.querySelector('.qk-wk'); if (wh) wh.textContent = (Number(qk.days) || 1) * 7 + ' days'; } }
     else if (t.id === 'qkLen') qk.vl = t.value; else if (t.id === 'qkPow') qk.vp = t.value; else if (t.id === 'qkVid') qk.vid = t.value;
     else if (t.id === 'qkDate') { qk.date = t.value; $('quickSave').disabled = !qk.vessel.trim() || !qk.date; }
   });
@@ -2854,8 +2859,9 @@
     else if (t.id === 'qkNu') { qk.nu = t.checked; drawQuick(); } else if (t.id === 'qkTally') qk.tally = t.checked;
   });
   $('quickSave').addEventListener('click', function () {
-    var n = Math.max(1, Number(qk.days) || 1), vessel = qk.vessel.trim(); if (!vessel) return;
-    var d = quickDateISO(), duties = qk.duties.slice(), dual = duties.length === 2, undos = [], first = null;
+    var n = quickN(), vessel = qk.vessel.trim(); if (!vessel) return;
+    var d = quickDateISO(), ds = d, de = d; if (d && qk.unit === 'weeks') ds = isoAddDays(d, -(n - 1));
+    var duties = qk.duties.slice(), dual = duties.length === 2, undos = [], first = null;
     var base = entries.filter(function (e) { return e.vessel === vessel; }).sort(function (a, b) { return (b.end || b.start || '').localeCompare(a.end || a.start || ''); })[0] || {};
     var found = duties.map(function (c) { return qk.tally ? quickMatchFor(c) : null; });
     var report = '';
@@ -2863,12 +2869,12 @@
       var m = found[i];
       if (m) {
         var snap = { days: m.days, start: m.start, end: m.end, dual: m.dual };
-        m.days = Number(m.days) + n; if (dual) m.dual = (Number(m.dual) || 0) + n; if (d) { if (!m.start || d < m.start) m.start = d; if (!m.end || d > m.end) m.end = d; }
+        m.days = Number(m.days) + n; if (dual) m.dual = (Number(m.dual) || 0) + n; if (ds) { if (!m.start || ds < m.start) m.start = ds; if (!m.end || de > m.end) m.end = de; }
         undos.push(function () { m.days = snap.days; m.start = snap.start; m.end = snap.end; m.dual = snap.dual; }); first = first || m; report = m.days;
       } else {
         var nv = !base.vessel; var ne = { id: uuid(), tally: true, vessel: vessel, vesselId: nv ? qk.vid.trim() : (base.vesselId || ''), position: base.position || '', vesselLength: nv ? qk.vl : (base.vesselLength || ''), vesselPower: nv ? qk.vp : (base.vesselPower || ''), propulsion: nv ? qk.vprop : (base.propulsion || 'I'), numEngines: base.numEngines || '', owner: base.owner || '',
           supName: base.supName || '', supPosition: base.supPosition || '', supCert: base.supCert || '', supPhone: base.supPhone || '', supEmail: base.supEmail || '',
-          operationType: base.operationType || 'C', modeOfOperation: quickMode(c), yacht: !!base.yacht, category: c, start: d, end: d, days: n, notes: d ? '' : 'Earlier service, exact dates not recorded.' };
+          operationType: base.operationType || 'C', modeOfOperation: quickMode(c), yacht: !!base.yacht, category: c, start: ds, end: de, days: n, notes: d ? '' : 'Earlier service, exact dates not recorded.' };
         if (dual) ne.dual = n;
         entries.push(ne); first = first || ne; report = n; undos.push(function () { entries = entries.filter(function (e) { return e.id !== ne.id; }); });
       }
@@ -3426,7 +3432,7 @@
   function quickAddLast() {
     var sv = null; try { sv = JSON.parse(localStorage.getItem(QUICK_KEY) || 'null'); } catch (e) {}
     if (!sv || !sv.vessel || !entries.some(function (e) { return e.vessel === sv.vessel; })) { openQuick(); return; }
-    qk.vessel = sv.vessel; qk.duties = sv.duties && sv.duties.length ? sv.duties : ['D']; qk.when = 'today'; qk.days = 1; qk.nu = false; qk.tally = true; qk.newv = false;
+    qk.vessel = sv.vessel; qk.duties = sv.duties && sv.duties.length ? sv.duties : ['D']; qk.when = 'today'; qk.unit = 'days'; qk.days = 1; qk.nu = false; qk.tally = true; qk.newv = false;
     drawQuick(); $('quickSave').click();
     var LN = nativePlugin('LocalNotifications');
     if (LN) LN.schedule({ notifications: [{ id: 1999, title: 'Logged', body: '1 day added to ' + sv.vessel + '.', schedule: { at: new Date(Date.now() + 1500) } }] }).catch(function () {});
