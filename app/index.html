@@ -598,6 +598,9 @@
   #dashOverlay .dh { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--line); font-weight: 800; }
   #dashOverlay .dh button { border: none; background: var(--card-2); color: var(--ink); font-weight: 700; font-size: 14px; padding: 8px 14px; border-radius: 999px; }
   #dashFrame { flex: 1; width: 100%; border: 0; background: var(--bg); }
+  select option, select optgroup { background: var(--card); color: var(--ink); }
+  select { color-scheme: dark; }
+  [data-theme="light"] select { color-scheme: light; }
 </style>
 </head>
 <body>
@@ -2891,9 +2894,9 @@
   $('closeQuickBtn').addEventListener('click', closeQuick);
   quickOverlay.addEventListener('click', function (e) { if (e.target === quickOverlay) closeQuick(); });
   makeDraggable($('quickHead'), quickSheet, closeQuick);
-  // The first entry opens the full form (dates, supervisor) so everything is captured once; the toggle switches to quick add and is remembered.
+  // Add opens the full form (dates, supervisor) by default; the Quick add toggle switches to the basic sheet and is remembered.
   var MODE_KEY = 'askel-addmode';
-  function fabAdd() { var pref = ''; try { pref = localStorage.getItem(MODE_KEY) || ''; } catch (e) {} if (pref !== 'quick' && !entries.length) openModal(); else openQuick(); }
+  function fabAdd() { var pref = ''; try { pref = localStorage.getItem(MODE_KEY) || ''; } catch (e) {} if (pref === 'quick') openQuick(); else openModal(); }
   $('openModalBtn').removeEventListener('click', openModal); $('openModalBtn').addEventListener('click', fabAdd);
   $('modeSwitch').addEventListener('change', function () { if (!this.checked) return; try { localStorage.setItem(MODE_KEY, 'quick'); } catch (e) {} closeModal(true); setTimeout(openQuick, 280); });
   if (/[?&]quick=1/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(openQuick, 450); }
