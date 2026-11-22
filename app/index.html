@@ -953,6 +953,7 @@
     </div>
 
     <div class="sheet-body" id="sheetBody">
+      <label class="set-row" id="modeRow" style="margin:0 0 12px;"><span class="n">Quick add<small>Just the vessel, duty and days</small></span><input type="checkbox" class="switch" id="modeSwitch" /></label>
       <p class="sent-note" id="editNote" style="display:none;margin:0 2px 12px;"></p>
       <div class="form-card">
         <p class="section-title">Vessel details</p>
@@ -2688,14 +2689,14 @@
     daysInput.value = e.days; autoCalcBtn.classList.toggle('active', autoCalc); autoCalcBtn.textContent = autoCalc ? 'Auto (from dates)' : 'Manual';
     calendarMonth = e.start ? new Date(e.start + 'T00:00:00') : new Date();
     knownVesselField.style.display = 'none'; knownSupField.style.display = 'none';
-    $('sheetTitle').textContent = 'Edit Sea Service'; saveEntryBtn.textContent = 'Save changes'; $('editFormLink').style.display = '';
+    $('modeRow').style.display = 'none'; $('sheetTitle').textContent = 'Edit Sea Service'; saveEntryBtn.textContent = 'Save changes'; $('editFormLink').style.display = '';
     var note = $('editNote');
     if (e.supSig) { note.textContent = 'This entry is signed. Changing the vessel, dates, days, duty or position clears the signature so it can be signed again.'; note.style.display = ''; } else { note.style.display = 'none'; }
     renderCalendar(); updateSaveButtonState();
     document.body.style.overflow = 'hidden'; modalOverlay.classList.add('open'); fx('open');
   }
   function openModal() {
-    editingId = null; $('sheetTitle').textContent = 'Add Sea Service'; saveEntryBtn.textContent = 'Save entry'; $('editFormLink').style.display = 'none'; $('editNote').style.display = 'none';
+    editingId = null; $('modeRow').style.display = ''; $('modeSwitch').checked = false; $('sheetTitle').textContent = 'Add Sea Service'; saveEntryBtn.textContent = 'Save entry'; $('editFormLink').style.display = 'none'; $('editNote').style.display = 'none';
     resetForm(); populateKnownVessels(); populateKnownSupervisors();
     document.body.style.overflow = 'hidden';
     modalOverlay.classList.add('open'); fx('open');
@@ -2890,7 +2891,11 @@
   $('closeQuickBtn').addEventListener('click', closeQuick);
   quickOverlay.addEventListener('click', function (e) { if (e.target === quickOverlay) closeQuick(); });
   makeDraggable($('quickHead'), quickSheet, closeQuick);
-  $('openModalBtn').removeEventListener('click', openModal); $('openModalBtn').addEventListener('click', openQuick);
+  // The first entry opens the full form (dates, supervisor) so everything is captured once; the toggle switches to quick add and is remembered.
+  var MODE_KEY = 'askel-addmode';
+  function fabAdd() { var pref = ''; try { pref = localStorage.getItem(MODE_KEY) || ''; } catch (e) {} if (pref !== 'quick' && !entries.length) openModal(); else openQuick(); }
+  $('openModalBtn').removeEventListener('click', openModal); $('openModalBtn').addEventListener('click', fabAdd);
+  $('modeSwitch').addEventListener('change', function () { if (!this.checked) return; try { localStorage.setItem(MODE_KEY, 'quick'); } catch (e) {} closeModal(true); setTimeout(openQuick, 280); });
   if (/[?&]quick=1/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(openQuick, 450); }
 
   // ---- Settings sheet ----
