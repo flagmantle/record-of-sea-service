@@ -48,6 +48,8 @@ jobs:
             archive > "$RUNNER_TEMP/archive.log" 2>&1 || {
               echo "===== ERRORS (last lines of the archive log) ====="
               grep -E "error:|Error:|No profiles|No account|requires a development team|Provisioning|certificate|Signing" "$RUNNER_TEMP/archive.log" | sort -u | tail -40
+              echo "===== LAST 60 LINES ====="
+              tail -60 "$RUNNER_TEMP/archive.log"
               echo "===== END ====="
               exit 1; }
       - name: Export and upload to TestFlight
