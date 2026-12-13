@@ -1,5 +1,5 @@
 name: iOS release (TestFlight)
-# Manual run only: builds a signed app and uploads it to App Store Connect (TestFlight).
+# Runs by hand, or on a push whose commit message contains [testflight]. Builds a signed app and uploads it to App Store Connect (TestFlight).
 # Needs these repository secrets (Settings > Secrets and variables > Actions):
 #   APPSTORE_KEY_ID      the Key ID of your App Store Connect API key
 #   APPSTORE_ISSUER_ID   the Issuer ID shown above the keys list
@@ -8,8 +8,12 @@ name: iOS release (TestFlight)
 # See docs/APP_STORE_SUBMISSION.md for the step by step.
 on:
   workflow_dispatch:
+  push:
+    branches: [ 'claude/**' ]
 jobs:
   testflight:
+    # On a push it only runs when the commit message contains [testflight], so normal pushes don't upload builds.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]')
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
