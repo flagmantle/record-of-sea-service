@@ -2813,6 +2813,22 @@
   function quickN() { return qk.unit === 'hours' ? 0 : Math.max(1, (Number(qk.days) || 1) * (qk.unit === 'weeks' ? 7 : 1)); }
   function quickLabel() { var k = Math.max(1, Number(qk.days) || 1); return qk.unit === 'hours' ? 'Add ' + k + ' hour' + (k === 1 ? '' : 's') : qk.unit === 'weeks' ? 'Add ' + k + ' week' + (k === 1 ? '' : 's') + ' (' + (k * 7) + ' days)' : 'Add ' + k + ' day' + (k === 1 ? '' : 's'); }
   function isoAddDays(iso, n) { var d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return isoDay(d); }
+  // Picked dates are a From - To range. At most one day per calendar date, so days can't exceed the range.
+  function quickRange() {
+    if (qk.when === 'none') return null;
+    var n = quickN(), d = quickDateISO(); if (!d) return null;
+    if (qk.when === 'pick') { var to = qk.date2 && qk.date2 >= qk.date ? qk.date2 : qk.date; return { from: qk.date, to: to, span: daysBetween(qk.date, to) || 1 }; }
+    if (qk.unit === 'hours') return { from: d, to: d, span: 1 };
+    return { from: isoAddDays(d, -(Math.max(1, n) - 1)), to: d, span: Math.max(1, n) };
+  }
+  function quickProblem() {
+    if (!qk.vessel.trim()) return 'x';
+    if (qk.when === 'pick' && !qk.date) return 'Pick the first date.';
+    var r = quickRange(); if (!r || qk.unit === 'hours') return '';
+    if (quickN() > r.span) return 'Those dates only cover ' + r.span + ' day' + (r.span === 1 ? '' : 's') + '. You can log at most one day per date.';
+    return '';
+  }
+  function quickValidate() { var pr = quickProblem(), el = $('qkRangeMsg'); $('quickSave').disabled = !!pr; if (el) { el.textContent = pr === 'x' ? '' : pr; el.style.display = pr && pr !== 'x' ? '' : 'none'; } }
   function quickDateISO() { return qk.when === 'today' ? isoDay(new Date()) : qk.when === 'yesterday' ? isoDay(new Date(Date.now() - 86400000)) : qk.when === 'pick' ? qk.date : ''; }
   function quickMode(c) { return qk.nu ? (DUTY_CATEGORIES.filter(function (k) { return k.code === c; })[0] || {}).group === 'Engineering' ? 'NUE' : 'NUD' : 'VU'; }
   function quickMatchFor(c) {
@@ -2838,23 +2854,25 @@
     h += '<div class="form-card"><p class="section-title">What did you do?</p><div class="role-chips">' + QUICK_DUTIES.map(function (d) { return '<button type="button" data-qd="' + d + '"' + (qk.duties.indexOf(d) !== -1 ? ' class="on"' : '') + '>' + escapeHtml(dutyName(d)) + '</button>'; }).join('') + '</div>' +
       '<p class="field-hint" style="margin:10px 0 0;">' + (qk.duties.length === 2 ? 'Dual ticket day: added to each duty\'s entry (so each gets its own Form 771) and only counted once in your total.' : 'Tap a second duty for a dual-ticket day, like deck and engineer on the same boat.') + '</p></div>';
     h += '<div class="form-card"><p class="section-title">When</p><div class="role-chips">' + [['today', 'Today'], ['yesterday', 'Yesterday'], ['pick', 'Pick a date'], ['none', 'No exact date']].map(function (w) { return '<button type="button" data-qw="' + w[0] + '"' + (qk.when === w[0] ? ' class="on"' : '') + '>' + w[1] + '</button>'; }).join('') + '</div>' +
-      (qk.when === 'pick' ? '<div class="field" style="margin-top:10px;"><input type="date" id="qkDate" value="' + escapeHtml(qk.date) + '" max="' + isoDay(new Date()) + '" /></div>' : '') +
+      (qk.when === 'pick' ? '<div class="field row-2" style="margin-top:10px;"><div><label class="field-label" for="qkDate">From</label><input type="date" id="qkDate" value="' + escapeHtml(qk.date) + '" max="' + isoDay(new Date()) + '" /></div><div><label class="field-label" for="qkDate2">To</label><input type="date" id="qkDate2" value="' + escapeHtml(qk.date2 || qk.date) + '" min="' + escapeHtml(qk.date) + '" max="' + isoDay(new Date()) + '" /></div></div>' : '') +
+      ((qk.when === 'today' || qk.when === 'yesterday') && qk.unit !== 'hours' && quickN() > 1 ? '<p class="field-hint" style="margin:10px 0 0;">Counted back from ' + (qk.when === 'today' ? 'today' : 'yesterday') + ': ' + formatDate(quickRange().from) + ' to ' + formatDate(quickRange().to) + '.</p>' : '') +
       (qk.when === 'none' ? '<p class="field-hint" style="margin:10px 0 0;">For older service where you only know roughly how many days. You can add dates later.</p>' : '') +
       '<div class="qk-unit"><p class="section-title" style="margin:16px 0 8px;">How long</p><div class="role-chips"><button type="button" data-qu="days"' + (qk.unit === 'days' ? ' class="on"' : '') + '>Days</button><button type="button" data-qu="weeks"' + (qk.unit === 'weeks' ? ' class="on"' : '') + '>Weeks</button><button type="button" data-qu="hours"' + (qk.unit === 'hours' ? ' class="on"' : '') + '>Hours</button></div></div><div class="qk-step" style="margin-top:10px;"><button type="button" id="qkMinus" aria-label="One less">−</button><input type="number" inputmode="numeric" id="qkDays" min="1" value="' + qk.days + '" /><button type="button" id="qkPlus" aria-label="One more">+</button></div>' +
       (qk.unit === 'weeks' ? '<p class="field-hint" style="margin:8px 0 0;"><span class="qk-wk">' + (Number(qk.days) || 1) * 7 + ' days</span>' + (qk.when === 'none' ? '.' : ', counted back from the date you chose. Good for swing work.') + '</p>' : '') +
       (qk.unit === 'hours' ? '<p class="field-hint" style="margin:8px 0 0;">Short periods add up: 8 hours make a day. At most 8 hours count on any one date.</p>' : '') +
       '<label class="set-row" style="margin-top:12px;"><span class="n">Not underway<small>Alongside, refit or maintenance. AMSA caps how many of these count.</small></span><input type="checkbox" class="switch" id="qkNu"' + (qk.nu ? ' checked' : '') + ' /></label>';
+    h += '<p class="field-hint" id="qkRangeMsg" style="display:none;margin:10px 0 0;color:var(--red,#FF5A52);"></p>';
     var m = quickMatch();
     if (m) h += '<label class="set-row"><span class="n">Add to your existing entry<small>' + escapeHtml(m.vessel) + ' · ' + qk.duties.map(dutyName).join(' + ') + ' · ' + Number(m.days) + ' days so far</small></span><input type="checkbox" class="switch" id="qkTally"' + (qk.tally ? ' checked' : '') + ' /></label>';
     h += '</div>';
     quickBody.innerHTML = h;
-    $('quickSave').textContent = quickLabel(); $('quickSave').disabled = !qk.vessel.trim() || (qk.when === 'pick' && !qk.date);
+    $('quickSave').textContent = quickLabel(); quickValidate();
   }
   function openQuick() {
     if (!quickVessels().length) { openModal(); return; }
     try { var sv = JSON.parse(localStorage.getItem(QUICK_KEY) || 'null'); if (sv) { qk.vessel = sv.vessel || ''; qk.duties = sv.duties && sv.duties.length ? sv.duties : ['D']; qk.nu = false; } } catch (e) {}
     var vs = quickVessels(); if (!vs.length) qk.vessel = qk.vessel || ''; else if (!vs.some(function (e) { return e.vessel === qk.vessel; })) qk.vessel = vs[0].vessel;
-    qk.when = 'today'; qk.unit = 'days'; qk.days = 1; qk.date = ''; qk.newv = false; qk.tally = true; qk.vl = ''; qk.vp = ''; qk.vprop = 'I'; qk.vfuel = ''; qk.vid = '';
+    qk.when = 'today'; qk.unit = 'days'; qk.days = 1; qk.date = ''; qk.date2 = ''; qk.newv = false; qk.tally = true; qk.vl = ''; qk.vp = ''; qk.vprop = 'I'; qk.vfuel = ''; qk.vid = '';
     drawQuick(); document.body.style.overflow = 'hidden'; quickOverlay.classList.add('open'); fx('open');
   }
   function closeQuick() { quickOverlay.classList.remove('open'); quickSheet.style.transform = ''; document.body.style.overflow = ''; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
@@ -2869,10 +2887,14 @@
   });
   quickBody.addEventListener('input', function (ev) {
     var t = ev.target;
-    if (t.id === 'qkVessel') { qk.vessel = t.value; $('quickSave').disabled = !qk.vessel.trim() || (qk.when === 'pick' && !qk.date); }
-    else if (t.id === 'qkDays') { qk.days = t.value === '' ? '' : Math.min(520, Math.max(0, Math.floor(Number(t.value) || 0))); $('quickSave').textContent = quickLabel(); if (qk.unit === 'weeks') { var wh = quickBody.querySelector('.qk-wk'); if (wh) wh.textContent = (Number(qk.days) || 1) * 7 + ' days'; } }
+    if (t.id === 'qkVessel') { qk.vessel = t.value; quickValidate(); }
+    else if (t.id === 'qkDays') { qk.days = t.value === '' ? '' : Math.min(520, Math.max(0, Math.floor(Number(t.value) || 0))); $('quickSave').textContent = quickLabel(); quickValidate(); if (qk.unit === 'weeks') { var wh = quickBody.querySelector('.qk-wk'); if (wh) wh.textContent = (Number(qk.days) || 1) * 7 + ' days'; } }
     else if (t.id === 'qkLen') qk.vl = t.value; else if (t.id === 'qkPow') qk.vp = t.value; else if (t.id === 'qkVid') qk.vid = t.value;
-    else if (t.id === 'qkDate') { qk.date = t.value; $('quickSave').disabled = !qk.vessel.trim() || !qk.date; }
+    else if (t.id === 'qkDate' || t.id === 'qkDate2') {
+      if (t.id === 'qkDate') { qk.date = t.value; if (!qk.date2 || qk.date2 < qk.date) qk.date2 = qk.date; } else qk.date2 = t.value;
+      if (qk.date && qk.unit !== 'hours') { var sp = daysBetween(qk.date, qk.date2 || qk.date) || 1; qk.unit = 'days'; qk.days = sp; }
+      drawQuick(); return;
+    }
   });
   quickBody.addEventListener('change', function (ev) {
     var t = ev.target;
@@ -2883,7 +2905,8 @@
   $('quickSave').addEventListener('click', function () {
     var hoursMode = qk.unit === 'hours', hrs = hoursMode ? Math.max(1, Math.min(24, Number(qk.days) || 1)) : 0;
     var n = quickN(), vessel = qk.vessel.trim(); if (!vessel) return;
-    var d = quickDateISO(), ds = d, de = d; if (d && qk.unit === 'weeks') ds = isoAddDays(d, -(n - 1));
+    if (quickProblem()) { quickValidate(); return; }
+    var d = quickDateISO(), rg = quickRange(), ds = rg ? rg.from : '', de = rg ? rg.to : '';
     var duties = qk.duties.slice(), dual = duties.length === 2, undos = [], first = null, touched = [];
     var base = entries.filter(function (e) { return e.vessel === vessel; }).sort(function (a, b) { return (b.end || b.start || '').localeCompare(a.end || a.start || ''); })[0] || {};
     var found = duties.map(function (c) { return qk.tally ? quickMatchFor(c) : null; });
