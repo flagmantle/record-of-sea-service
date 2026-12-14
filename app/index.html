@@ -601,6 +601,7 @@
   select option, select optgroup { background: var(--card); color: var(--ink); }
   select { color-scheme: dark; }
   [data-theme="light"] select { color-scheme: light; }
+  .held-date { margin: -2px 0 10px; } .held-date input { padding: 10px 12px; font-size: 15px; }
 </style>
 </head>
 <body>
@@ -660,6 +661,7 @@
   <section class="card rise d2" id="ticketCard">
     <p class="section-heading">Ticket progress</p>
     <div class="select-wrap"><select id="ticketSelect" aria-label="Ticket"></select></div>
+    <div class="select-wrap" id="pathwayWrap" style="display:none;"><select id="pathwaySelect" aria-label="Pathway"></select></div>
 
     <div class="segmented" id="taskBookToggle">
       <div class="thumb"></div>
@@ -993,6 +995,26 @@
             <input type="number" inputmode="numeric" min="1" id="vesselEngines" placeholder="e.g. 2" />
           </div>
         </div>
+        <div class="field row-2">
+          <div>
+            <label class="field-label" for="fuelType">Fuel</label>
+            <div class="select-wrap" style="margin:0;"><select id="fuelType"></select></div>
+          </div>
+          <div>
+            <label class="field-label" for="enginePowers">Power of each engine</label>
+            <input type="text" id="enginePowers" placeholder="e.g. 2 × 250 kW" autocomplete="off" />
+          </div>
+        </div>
+        <div class="field row-2">
+          <div>
+            <label class="field-label" for="vesselKind">Kind of vessel</label>
+            <input type="text" id="vesselKind" placeholder="e.g. Charter, ferry, fishing" autocomplete="off" autocapitalize="sentences" />
+          </div>
+          <div>
+            <label class="field-label" for="vesselArea">Area of operation</label>
+            <input type="text" id="vesselArea" placeholder="e.g. Inshore, within EEZ" autocomplete="off" autocapitalize="sentences" />
+          </div>
+        </div>
         <div class="field">
           <label class="field-label" for="vesselOwner">Owner / operator</label>
           <input type="text" id="vesselOwner" placeholder="Company or person who operates the vessel" autocomplete="off" autocapitalize="words" />
@@ -1097,6 +1119,7 @@
 </div>
 
 <script src="../pdf-lib.min.js"></script>
+<script src="rules.js"></script>
 <script src="../cloud.js"></script>
 <script>
 (function () {
@@ -1105,28 +1128,13 @@
   var STORAGE_KEY = 'sea-service-entries';
   var TICKET_STORAGE_KEY = 'sea-service-ticket-selection';
 
-  var DUTY_CATEGORIES = [
-    { code: 'AEIC', name: 'Assistant to engineer in charge', group: 'Engineering' },
-    { code: 'AE/ED', name: 'Assistant to engineer or engine driver', group: 'Engineering' },
-    { code: 'E/ED', name: 'Engineer or engine driver', group: 'Engineering' },
-    { code: 'EW', name: 'Engineer watchkeeper', group: 'Engineering' },
-    { code: 'EIC', name: 'Engineer in charge', group: 'Engineering' },
-    { code: 'D', name: 'Deck work', group: 'Deck' },
-    { code: 'DE', name: 'Deck and engineering', group: 'Deck & Engineering' },
-    { code: 'GPH', name: 'General purpose hand', group: 'Deck' },
-    { code: 'INW', name: 'In charge of navigation watch / officer of watch', group: 'Deck' },
-    { code: 'C', name: 'Coxswain grade 1 or 2 or 3', group: 'Deck' }
-  ];
+  var R = window.AskelRules;
+  var CAP_GROUP = { deck: 'Deck', eng: 'Engineering', both: 'Deck & Engineering', gph: 'Deck' };
+  var DUTY_CATEGORIES = R.DUTIES.map(function (d) { return { code: d.code, name: d.name, group: CAP_GROUP[d.cap] || 'Other' }; });
 
   var GROUP_COLORS = { 'Deck': '#3D9BFF', 'Engineering': '#FFD60A', 'Deck & Engineering': '#30D158', 'Other': '#8A8A92' };
 
-  var PROPULSION_TYPES = [ { code: 'I', name: 'Inboard' }, { code: 'O', name: 'Outboard' }, { code: 'S', name: 'Steam' } ];
-  var OPERATION_TYPES = [ { code: 'C', name: 'Commercial' }, { code: 'R', name: 'Recreational' }, { code: 'M', name: 'Military' } ];
-  var MODE_OF_OPERATION = [
-    { code: 'VU', name: 'Underway' },
-    { code: 'NUD', name: 'Not underway – deck or refit work' },
-    { code: 'NUE', name: 'Not underway – engine or refit work' }
-  ];
+  var PROPULSION_TYPES = R.PROPULSION, OPERATION_TYPES = R.OPS, MODE_OF_OPERATION = R.MODES, FUEL_TYPES = R.FUELS;
 
   // Day requirements from AMSA's near coastal certificate pages and guidance notices (amsa.gov.au),
   // read Nov 2026. Where a certificate has several pathways (depending on the certificate you held
@@ -1135,52 +1143,39 @@
   //   categories : duty categories that count      subCategories : the "of which" days
   //   minLength (m) / minPower (kW) : vessel must meet this (blank vessel details count, flagged as unverified)
   //   inboard : vessel must be inboard           commercial : 'always' or 'with' (only needed with a task book)
-  var DECK_ROLE = ['D', 'DE'];
-  var ENGINE_ROLE = ['AEIC', 'AE/ED', 'E/ED', 'EW', 'EIC'];
-  var TICKETS = [
-    { id: 'gph', group: 'General', name: 'General Purpose Hand (GPH) NC', categories: null, withTaskBook: 5, withoutTaskBook: 5, commercial: 'always', nuPct: 0,
-      note: '5 days of sea service on commercial vessels of any size. No task book reduction applies. Days when the vessel was not underway (alongside or not at anchor with an anchor watch) do not count for this ticket.' },
-    { id: 'cox3', group: 'Deck', name: 'Coxswain Grade 3 NC', categories: null, withTaskBook: 1, withoutTaskBook: 1, commercial: 'always', nuPct: 0,
-      note: 'If you use a state or territory recreational boat licence, you need 1 day on a commercial vessel plus on-water tasks signed off on AMSA form 1882. If you complete an approved training course instead, there is no sea service day requirement.' },
-    { id: 'cox2', group: 'Deck', name: 'Coxswain Grade 2 NC', categories: null, withTaskBook: 10, withoutTaskBook: 50, nuPct: 0,
-      note: 'Sea service on commercial or recreational vessels. AMSA does not limit this ticket to particular duties or vessel sizes. Days when the vessel was not underway do not count for this ticket.' },
-    { id: 'cox1', group: 'Deck', name: 'Coxswain Grade 1 NC', categories: ['D', 'DE', 'INW', 'C'], withTaskBook: 30, withoutTaskBook: 150, minLength: 5, commercial: 'with', nuPct: 0,
-      note: 'Working in a deck capacity (tasks related to navigating the vessel), or in a deck and engineering capacity, on vessels at least 5m long. With a task book the days must be on commercial vessels; without one they can be commercial or recreational. Days when the vessel was not underway do not count for this ticket.' },
-    { id: 'inland', group: 'Deck', name: 'Master (Inland Waters) NC', categories: ['D', 'DE', 'INW', 'C'], withTaskBook: 60, withoutTaskBook: 120, minLength: 7.5, commercial: 'with',
-      note: 'Deck, or deck and engineering duties, on vessels at least 7.5m long. With a task book the 60 days must be on commercial vessels. Without one the 120 days can be commercial or recreational.' },
-    { id: 'master24', group: 'Deck', name: 'Master <24m NC', categories: ['D', 'DE', 'INW', 'C'], withTaskBook: 120, withoutTaskBook: 360, minLength: 7.5, commercial: 'with', nonCommercialMax: 0.5,
-      note: 'Deck, or deck and engineering duties, on vessels at least 7.5m long. Without a task book at least half must be on commercial vessels.' },
-    { id: 'master45', group: 'Deck', name: 'Master <45m NC', categories: ['D', 'DE', 'INW'], withTaskBook: 180, withoutTaskBook: 360, minLength: 12, commercial: 'always',
-      subCategories: ['INW'], subWithTaskBook: 120, subWithoutTaskBook: 240, subLabel: 'In charge of navigational watch', subPhrase: 'in charge of a navigational watch',
-      note: 'Qualifying sea service must be on commercial vessels at least 12m long, while holding Master <24m NC or Mate <80m NC. With an AMSA task book: 180 days, including at least 120 in charge of a navigational watch. Without: 360 days, including at least 240. Other relevant deck duties count toward the total but not toward the watch minimum. Log days as master in command as In charge of navigation watch; supervised navigation, assisting the master or navigation under training does not count as watch. Coxswain duties (vessels under 12m) and general purpose hand days are not counted. All sea service is assessed by AMSA under Marine Order 505, Schedules 3 and 4. To renew: 120 days in the 5 years before applying, or a final assessment, 60 days in the last 6 months, other approved industry experience, or a task book completed since issue.' },
-    { id: 'master100', group: 'Deck', name: 'Master <100m NC', categories: ['D', 'DE', 'INW'], withTaskBook: 180, withoutTaskBook: 360, minLength: 24, commercial: 'always',
-      subCategories: ['INW'], subWithTaskBook: 120, subWithoutTaskBook: 120, subLabel: 'Officer of the watch (24m or longer)', subPhrase: 'as officer of the watch',
-      note: 'While holding Master <45m NC (or the old Master <35m NC): 180 days with an AMSA task book or 360 without, on commercial vessels at least 24m long, including at least 120 days as officer of the watch on those vessels. Other relevant deck duties count toward the total but not the watch minimum. While holding Mate <80m NC or a non-command seafarer certificate instead, all of it must be as officer of the watch: 360 days with a task book, 720 without. All sea service is assessed by AMSA under Marine Order 505, Schedules 3 and 4.' },
-    { id: 'med3', group: 'Engineering', name: 'Marine Engine Driver Grade 3 NC', categories: ['GPH', 'AE/ED', 'AEIC', 'C'], withTaskBook: 20, withoutTaskBook: 60, minPower: 75, commercial: 'always',
-      subCategories: ['GPH', 'AE/ED', 'AEIC', 'C'], subInboard: true, subWithTaskBook: 10, subWithoutTaskBook: 30, subLabel: 'On vessels with inboard diesel engines', subPhrase: 'on vessels with inboard diesel engines',
-      note: 'As a general purpose hand, Coxswain Grade 1 or 2, or assisting a marine engine driver, chief engineer or second engineer, on commercial vessels of at least 75kW. At least 10 days (with a task book) or 30 (without) must be on vessels with inboard diesel engines, shown separately. Log Coxswain Grade 3 days as general purpose hand only if that is the work you did.' },
-    { id: 'med2', group: 'Engineering', name: 'Marine Engine Driver Grade 2 NC', categories: ['GPH', 'AE/ED', 'AEIC', 'E/ED', 'EW', 'EIC'], withTaskBook: 180, withoutTaskBook: 360, minPower: 150, inboard: true, commercial: 'always',
-      note: 'As a general purpose hand, an engineer or marine engine driver, or assisting a marine engine driver, chief engineer or second engineer, on commercial vessels with inboard diesel engines of at least 150kW. With a workshop skills equivalent qualification it is 90 / 180 days, and you include a copy of that qualification.' },
-    { id: 'med1', group: 'Engineering', name: 'Marine Engine Driver Grade 1 NC', categories: ENGINE_ROLE, withTaskBook: 120, withoutTaskBook: 240, minPower: 375, inboard: true, commercial: 'always',
-      note: 'As an engineer or assisting an engineer, on commercial vessels with inboard engines of at least 375kW, while holding Marine Engine Driver Grade 2 (120 / 240 days) or a workshop skill equivalent qualification (90 / 180 days). Include a copy of that certificate or qualification.' },
-    { id: 'eng3', group: 'Engineering', name: 'Engineer Class 3 NC', categories: ENGINE_ROLE, withTaskBook: 180, withoutTaskBook: 360, minPower: 400, inboard: true, commercial: 'always',
-      note: 'As an engineer or assisting an engineer, on commercial vessels with inboard engines of at least 400kW, while holding Marine Engine Driver Grade 1 (180 / 360 days). With a workshop skill equivalent qualification it is 120 / 240 days. Holders of an AMSA Engineer Watchkeeper certificate need 90 days.' },
-    { id: 'sailcoastal', group: 'Deck', name: 'Sailing Master Coastal NC', categories: null, withTaskBook: 0, withoutTaskBook: 0, qualOnly: true,
-      note: 'AMSA asks for no sea service days for this certificate. You qualify with a commercially endorsed RYA Yachtmaster Coastal or an IYT Master of Yachts Coastal (Sail or Power and Sail), plus an engine or powerboat qualification. It covers sailing vessels under 24m and under 100kW in inshore waters, and also lets you act as chief mate or deck watchkeeper on sailing vessels under 45m inshore.' },
-    { id: 'sailoffshore', group: 'Deck', name: 'Sailing Master Offshore NC', categories: null, withTaskBook: 0, withoutTaskBook: 0, qualOnly: true,
-      note: 'AMSA asks for no sea service days for this certificate. You qualify with a commercially endorsed RYA Yachtmaster Offshore, a Yachtmaster Ocean, or an IYT Master of Yachts Limited (Sail or Power and Sail), plus an engine or powerboat qualification. It covers sailing vessels under 24m and under 100kW within the EEZ (no more than 12 passengers beyond inshore waters), and also lets you act as chief mate or deck watchkeeper on sailing vessels under 45m in the EEZ.' },
-    { id: 'custom', group: 'Other', name: 'Custom / other ticket', categories: null, custom: true,
-      note: 'Tracks your total logged days against a day count you set yourself.' }
-  ];
-
-  // Holding a ticket covers the lower tickets listed here, so they stop showing as "working towards".
-  // Deck ladder: GPH < Coxswain 3 < 2 < 1 < Master <24m < <45m < <100m. Engineering ladder: MED 3 < 2 < 1 < Engineer Class 3.
+  // Tickets come from app/rules.js. Each ticket shows the pathway the user has chosen (ticketState.pathways).
+  function selPathwayId(id) { return (ticketState && ticketState.pathways && ticketState.pathways[id]) || R.ticketById(id).pathways[0].id; }
+  function selPathway(id) { var t = R.ticketById(id); return t ? R.pathwayOf(t, selPathwayId(id)) : null; }
+  function pathwayNote(p) { return 'Marine Order 505, ' + p.source + (p.extra ? ' ' + p.extra : '') + (p.prereq ? ' Only service while you held ' + p.prereqLabel + ' counts: add the date you got it under Settings, Tickets I hold.' : ''); }
+  var TICKETS = R.TICKETS.map(function (rt) {
+    var o = { id: rt.id, name: rt.name, group: rt.group };
+    function P() { return selPathway(rt.id); }
+    var getters = {
+      withTaskBook: function () { var p = P(); return p.req.with == null ? p.req.without : p.req.with; },
+      withoutTaskBook: function () { return P().req.without; },
+      taskBookOptional: function () { return P().req.with != null; },
+      qualOnly: function () { return !!P().zero; },
+      categories: function () { var p = P(); return p.any ? null : p.count; },
+      subCategories: function () { var p = P(); return p.sub ? p.sub.duties : null; },
+      subWithTaskBook: function () { var p = P(); return p.sub ? p.sub.req.with : 0; },
+      subWithoutTaskBook: function () { var p = P(); return p.sub ? p.sub.req.without : 0; },
+      subLabel: function () { var p = P(); return p.sub ? p.sub.label : ''; },
+      subPhrase: function () { var p = P(); return p.sub ? p.sub.phrase : ''; },
+      minLength: function () { return P().minLength; },
+      minPower: function () { return P().minPower; },
+      inboard: function () { return !!P().inboardDiesel; },
+      note: function () { return pathwayNote(P()); }
+    };
+    Object.keys(getters).forEach(function (k) { Object.defineProperty(o, k, { get: getters[k], enumerable: true }); });
+    return o;
+  }).concat([{ id: 'custom', group: 'Other', name: 'Custom / other ticket', categories: null, custom: true,
+      note: 'Tracks your total logged days against a day count you set yourself.' }]);
   var COVERS = {
     cox2: ['cox3'],
     cox1: ['cox2', 'cox3', 'gph'],
-    master24: ['inland', 'cox1', 'cox2', 'cox3', 'gph'],
-    master45: ['master24', 'inland', 'cox1', 'cox2', 'cox3', 'gph'],
-    master100: ['master45', 'master24', 'inland', 'cox1', 'cox2', 'cox3', 'gph'],
+    master24: ['inland', 'gph'],
+    master45: ['master24', 'inland', 'gph'],
+    master100: ['master45', 'master24', 'inland', 'gph'],
     inland: ['gph'],
     sailcoastal: ['gph'],
     sailoffshore: ['gph'],
@@ -1213,8 +1208,8 @@
     med2: { course: 'Certificate III in Maritime Operations (Marine Engine Driver Grade 2 NC) from a registered training organisation.', ampa: AMPA_TXT, eyes: 'eng' },
     med1: { course: 'Certificate IV in Maritime Operations (Marine Engine Driver Grade 1 NC) from a registered training organisation.', oral: ORAL_TXT, eyes: 'eng' },
     eng3: { course: 'Diploma of Marine Engineering from a registered training organisation.', oral: ORAL_TXT, eyes: 'eng' },
-    sailcoastal: { course: 'A commercially endorsed RYA Yachtmaster Coastal, or an IYT Master of Yachts Coastal (Sail or Power and Sail). You also need one engine or powerboat qualification: Coxswain Grade 1 NC, Marine Engine Driver Grade 3 NC, MAR037 Operate inboard and outboard motors, RYA Diesel Engine plus an Australian Sailing Powerboat Handling or RYA Level 2 Powerboat course, or IYT Boat Engineer Grade 1 plus Small Powerboat & RIB Master.', radio: RADIO_S, eyes: 'deck' },
-    sailoffshore: { course: 'A commercially endorsed RYA Yachtmaster Offshore, a Yachtmaster Ocean, or an IYT Master of Yachts Limited (Sail or Power and Sail). You also need one engine or powerboat qualification: Coxswain Grade 1 NC, Marine Engine Driver Grade 3 NC, MAR037 Operate inboard and outboard motors, RYA Diesel Engine plus an Australian Sailing Powerboat Handling or RYA Level 2 Powerboat course, or IYT Boat Engineer Grade 1 plus Small Powerboat & RIB Master.', radio: RADIO_L, eyes: 'deck' }
+    sailcoastal: { course: 'A commercially endorsed RYA Yachtmaster Coastal, or an IYT Master of Yachts Coastal (Sail or Power and Sail). You also need one engine or powerboat qualification: Coxswain Grade 1 NC, Marine Engine Driver Grade 3 NC, MARC037 Operate inboard and outboard motors, RYA Diesel Engine plus an Australian Sailing Powerboat Handling or RYA Level 2 Powerboat course, or IYT Boat Engineer Grade 1 plus Small Powerboat & RIB Master.', radio: RADIO_S, eyes: 'deck' },
+    sailoffshore: { course: 'A commercially endorsed RYA Yachtmaster Offshore, a Yachtmaster Ocean, or an IYT Master of Yachts Limited (Sail or Power and Sail). You also need one engine or powerboat qualification: Coxswain Grade 1 NC, Marine Engine Driver Grade 3 NC, MARC037 Operate inboard and outboard motors, RYA Diesel Engine plus an Australian Sailing Powerboat Handling or RYA Level 2 Powerboat course, or IYT Boat Engineer Grade 1 plus Small Powerboat & RIB Master.', radio: RADIO_L, eyes: 'deck' }
   };
 
   // ---- Helpers ----
@@ -1410,27 +1405,33 @@
   // Entries are one per vessel and duty. A dual-ticket day is a day worked in two duties at once: it is added to both
   // duties' entries, and e.dual records how many of an entry's days were also counted under the other duty.
   // The total counts each dual day once (the overlap is shared by exactly two entries).
-  function totalDays(onlySigned) {
-    var sum = 0, overlap = 0;
-    entries.forEach(function (e) {
-      if (onlySigned && !e.supSig) return;
-      var d = Number(e.days) || 0; sum += d; overlap += Math.min(Number(e.dual) || 0, d);
-    });
-    return Math.max(0, sum - Math.floor(overlap / 2));
+  function totalDays(onlySigned) { return R.totalDays(entries, onlySigned); }
+  // Dual-ticket days are stored as links between the two entries: e.links = [{ to: otherEntryId, days: n }].
+  function addLink(a, b, k) {
+    if (!a || !b || a === b || !(k > 0)) return;
+    [[a, b], [b, a]].forEach(function (pr) { pr[0].links = pr[0].links || []; var l = pr[0].links.filter(function (x) { return x.to === pr[1].id; })[0]; if (l) l.days = Number(l.days) + k; else pr[0].links.push({ to: pr[1].id, days: k }); });
   }
-  function splitLegacyDual() {
-    var add = [];
-    entries.forEach(function (e) {
+  function migrateDual() {
+    var ch = false, add = [];
+    entries.forEach(function (e) {   // oldest format: one entry with a second category
       if (!e.cat2) return;
-      e.dual = Number(e.days) || 0;
-      var c = JSON.parse(JSON.stringify(e)); c.id = 'c' + e.id; c.category = e.cat2; c.supSig = ''; c.supDate = ''; c.sentAt = ''; c.cat2 = ''; c.dual = e.dual; add.push(c);
-      e.cat2 = '';
+      var c = JSON.parse(JSON.stringify(e)); c.id = 'c' + e.id; c.category = e.cat2; c.supSig = ''; c.supDate = ''; c.sentAt = ''; delete c.cat2; delete c.links;
+      add.push(c); delete e.cat2; addLink(e, c, Number(e.days) || 0); ch = true;
     });
     entries = entries.concat(add);
-    if (add.length) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); } catch (e) {} }
+    var g = {};   // next format: shared dualId
+    entries.forEach(function (e) { if (e.dualId) { (g[e.dualId] = g[e.dualId] || []).push(e); } });
+    Object.keys(g).forEach(function (k) { var a = g[k]; if (a.length === 2) addLink(a[0], a[1], Math.min(Number(a[0].days) || 0, Number(a[1].days) || 0)); a.forEach(function (e) { delete e.dualId; }); ch = true; });
+    var pool = entries.filter(function (e) { return Number(e.dual) > 0; });   // last format: a count of dual days per entry
+    pool.forEach(function (e) {
+      if (!(Number(e.dual) > 0)) return;
+      var mate = pool.filter(function (o) { return o !== e && o.vessel === e.vessel && o.category !== e.category && Number(o.dual) > 0; })[0];
+      if (mate) { var k = Math.min(Number(e.dual), Number(mate.dual)); addLink(e, mate, k); e.dual -= k; mate.dual -= k; }
+    });
+    entries.forEach(function (e) { if ('dual' in e) { delete e.dual; ch = true; } });
+    if (ch) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); } catch (x) {} }
   }
-  splitLegacyDual();
-  (function () { var ch = false; entries.forEach(function (e) { if (e.dualId) { e.dual = Number(e.days) || 0; delete e.dualId; ch = true; } }); if (ch) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries)); } catch (x) {} } })();
+  migrateDual();
   var form, autoCalc = true, calendarMonth = new Date(), lastAddedId = null, firstRender = true;
   function defaultForm() {
     return { start: '', end: '', days: 1 };
@@ -1457,7 +1458,7 @@
   function settingsChanged() { try { localStorage.setItem(SDIRTY, '1'); } catch (e) {} cloudSoon(); }
   function settingsBlob() {
     var p = Object.assign({}, profile); delete p.uid;   // uid is per-device identity for the link-based flow
-    return { v: 1, held: heldIds, goals: goalIds, goalTB: goalTB, ticket: { ticketId: ticketState.ticketId, taskBook: ticketState.taskBook, customDays: ticketState.customDays }, checklist: checklist, letters: letters, theme: themePref, profile: p, holder: holderInput.value || '', style: passportStyle, sound: soundOn, remind: remindGet(), expiry: expGet() };
+    return { v: 1, held: heldIds, goals: goalIds, goalTB: goalTB, ticket: { ticketId: ticketState.ticketId, taskBook: ticketState.taskBook, customDays: ticketState.customDays }, checklist: checklist, letters: letters, theme: themePref, profile: p, holder: holderInput.value || '', style: passportStyle, sound: soundOn, remind: remindGet(), expiry: expGet(), heldDates: heldDates, extraQuals: extraQuals, rules: R.RULESET.version };
   }
   function applySettings(d) {
     if (!d || d.v !== 1) return;
@@ -1468,6 +1469,7 @@
     if (typeof d.holder === 'string') holderInput.value = d.holder;
     if (d.style && PASSPORT_STYLES[d.style]) passportStyle = d.style;
     if (typeof d.sound === 'boolean') soundOn = d.sound;
+    if (d.heldDates) heldDates = d.heldDates; if (d.extraQuals) extraQuals = d.extraQuals; if (d.heldDates || d.extraQuals) { try { localStorage.setItem(HELDDATE_KEY, JSON.stringify(heldDates)); localStorage.setItem(QUALS_KEY, JSON.stringify(extraQuals)); } catch (e) {} }
     if (d.remind) { try { localStorage.setItem(REM_KEY, JSON.stringify(d.remind)); } catch (e) {} } if (Array.isArray(d.expiry)) { try { localStorage.setItem(EXP_KEY, JSON.stringify(d.expiry)); } catch (e) {} } schedSoon();
     if (d.theme) { themePref = d.theme; try { localStorage.setItem(THEME_KEY, themePref); } catch (e) {} applyTheme(); }
     try {
@@ -1517,6 +1519,11 @@
   try { checklist = JSON.parse(localStorage.getItem(CHECK_KEY) || '{}') || {}; } catch (e) { checklist = {}; }
   function saveChecklist() { try { localStorage.setItem(CHECK_KEY, JSON.stringify(checklist)); } catch (e) {} settingsChanged(); }
   function saveHeld() { try { localStorage.setItem(HELD_KEY, JSON.stringify(heldIds)); } catch (e) {} settingsChanged(); }
+  // When each qualification was issued, so service before it is not counted toward tickets that need it held.
+  var HELDDATE_KEY = 'askel-held-dates', QUALS_KEY = 'askel-extra-quals', heldDates = {}, extraQuals = {};
+  try { heldDates = JSON.parse(localStorage.getItem(HELDDATE_KEY) || '{}') || {}; } catch (e) { heldDates = {}; }
+  try { extraQuals = JSON.parse(localStorage.getItem(QUALS_KEY) || '{}') || {}; } catch (e) { extraQuals = {}; }
+  function saveQuals() { try { localStorage.setItem(HELDDATE_KEY, JSON.stringify(heldDates)); localStorage.setItem(QUALS_KEY, JSON.stringify(extraQuals)); } catch (e) {} settingsChanged(); }
   // The held ticket (if any) that already covers this one
   function coveredBy(id) {
     for (var i = 0; i < TICKETS.length; i++) {
@@ -1554,6 +1561,7 @@
     });
   }
   fillSelect(propulsionSelect, PROPULSION_TYPES);
+  var fuelSelect = $('fuelType'); fillSelect(fuelSelect, FUEL_TYPES); fuelSelect.insertBefore(new Option('Not sure', ''), fuelSelect.firstChild);
   fillSelect(operationTypeSelect, OPERATION_TYPES);
   fillSelect(modeOfOperationSelect, MODE_OF_OPERATION);
   fillSelect(dutyCategorySelect, DUTY_CATEGORIES);
@@ -1596,50 +1604,22 @@
 
   // ---- Ticket progress ----
   // Days that count toward a ticket: right duty category AND the vessel meets the ticket's rules.
-  function hasCat(cats, e) { return cats.indexOf(e.category) !== -1 || (!!e.cat2 && cats.indexOf(e.cat2) !== -1); }
+  function hasCat(cats, e) { return cats.indexOf(e.category) !== -1; }
+  // Everything counts through AskelRules.evaluate (app/rules.js). This wrapper keeps the old field names.
+  function qualsMap() {
+    var m = {};
+    heldIds.forEach(function (id) { m[id] = { held: true, date: (heldDates && heldDates[id]) || '' }; });
+    Object.keys(extraQuals || {}).forEach(function (id) { var q = extraQuals[id]; if (q && q.held) m[id] = { held: true, date: q.date || '' }; });
+    return m;
+  }
+  function evalTicket(ticket, opts) {
+    if (!ticket || ticket.custom) return null;
+    return R.evaluate(entries, ticket.id, { mode: (opts && opts.taskBook) || ticketState.taskBook, pathway: selPathwayId(ticket.id), quals: qualsMap(), dob: profile && profile.dob, verifiedOnly: !!(opts && opts.verifiedOnly) });
+  }
   function qualifying(ticket, categories, opts) {
-    var res = { days: 0, catDays: 0, unverified: 0, notUnderway: 0, capped: 0, cap: 0 };
-    entries.forEach(function (e) {
-      if (categories && !hasCat(categories, e)) return;
-      if (opts && opts.verifiedOnly && !e.supSig) return;   // only days a supervisor has signed
-      var d = Number(e.days) || 0; res.catDays += d;
-      var len = e.vesselLength === '' || e.vesselLength == null ? null : Number(e.vesselLength);
-      var pow = e.vesselPower === '' || e.vesselPower == null ? null : Number(e.vesselPower);
-      if (ticket.minLength && len !== null && len < ticket.minLength) return;
-      if (ticket.minPower && pow !== null && pow < ticket.minPower) return;
-      if (ticket.inboard && e.propulsion && e.propulsion !== 'I') return;
-      if (ticket.inboardStrict && e.propulsion !== 'I') return;
-      var needCommercial = ticket.commercial === 'always' || (ticket.commercial === 'with' && ((opts && opts.taskBook) || ticketState.taskBook) === 'with');
-      if (needCommercial && e.operationType && e.operationType !== 'C') return;
-      res.days += d; if (e.modeOfOperation === 'NUD' || e.modeOfOperation === 'NUE') res.notUnderway += d;
-      if (e.operationType && e.operationType !== 'C') res.nonCommercial = (res.nonCommercial || 0) + d;
-      if ((ticket.minLength && len === null) || (ticket.minPower && pow === null)) res.unverified += d;
-    });
-    // AMSA: sea service while the vessel is not underway counts up to 15% of the days a deck certificate needs, and 33% for an engineering certificate.
-    // MO 505 Sch 4, 4.2(6)-(7): not-underway service counts up to 15% for deck certificates and 33% for engineering
-    // certificates. GPH and Coxswain are 'dual certificates' and get no allowance (ticket.nuPct = 0).
-    var pct = ticket.nuPct != null ? ticket.nuPct : ticket.group === 'Deck' ? 0.15 : ticket.group === 'Engineering' ? 0.33 : 0;
-    if (res.notUnderway && pct === 0 && ticket.nuPct === 0) { res.cap = 0; res.capped = res.notUnderway; res.days -= res.capped; }
-    else if (pct && res.notUnderway) {
-      var tbMode = (opts && opts.taskBook) || ticketState.taskBook, reqDays = tbMode === 'with' ? ticket.withTaskBook : ticket.withoutTaskBook;
-      res.cap = Math.floor(reqDays * pct);
-      if (res.notUnderway > res.cap) { res.capped = res.notUnderway - res.cap; res.days -= res.capped; }
-    }
-    // Tickets with a minimum number of watch days (Master <45m, <100m): the total can't reach the requirement
-    // until the watch days are there too, so "days to go" is the larger of the two shortfalls.
-    // Master <24m without a task book: at least half the days must be on commercial vessels.
-    if (ticket.nonCommercialMax && res.nonCommercial) {
-      var m0 = (opts && opts.taskBook) || ticketState.taskBook, req0 = m0 === 'with' ? ticket.withTaskBook : ticket.withoutTaskBook, ncCap = Math.floor(req0 * ticket.nonCommercialMax);
-      if (res.nonCommercial > ncCap) { res.ncCapped = res.nonCommercial - ncCap; res.days -= res.ncCapped; }
-    }
-    res.raw = res.days;
-    if (ticket.subCategories && categories === ticket.categories) {
-      var m = (opts && opts.taskBook) || ticketState.taskBook, req = m === 'with' ? ticket.withTaskBook : ticket.withoutTaskBook, subReq = m === 'with' ? ticket.subWithTaskBook : ticket.subWithoutTaskBook;
-      var sub = qualifying(ticket.subInboard ? Object.assign({}, ticket, { inboard: true, inboardStrict: true }) : ticket, ticket.subCategories, opts).days;
-      res.subDays = sub; res.subShort = Math.max(0, subReq - sub);
-      res.days = Math.min(res.days, req - res.subShort);
-    }
-    return res;
+    var r = evalTicket(ticket, opts);
+    if (!r) return { days: 0, raw: 0, pending: 0, excluded: 0, subDays: 0, subShort: 0, res: null };
+    return { days: r.effective, raw: r.qualifying, pending: r.pending, excluded: r.excluded, subDays: r.sub.qualifying, subShort: r.subShort, res: r };
   }
   function sumFor(ticket, categories) { return qualifying(ticket, categories).days; }
   var wasComplete = null, completedThisRender = false;
@@ -1659,29 +1639,38 @@
       wasComplete = false; renderReqs(ticket, 0, 0, false); return;
     }
 
-    var required = isCustom ? (Number(customDaysInput.value) || 1)
-      : (ticketState.taskBook === 'with' ? ticket.withTaskBook : ticket.withoutTaskBook);
-    var q = qualifying(ticket, ticket.categories), logged = isCustom ? entries.reduce(function (n, e) { return n + Number(e.days); }, 0) : q.days;
-    var ratio = Math.min(1, logged / required);
+    // pathway picker
+    var rt = R.ticketById(ticket.id), pw = $('pathwayWrap');
+    if (!isCustom && rt && rt.pathways.length > 1) {
+      pw.style.display = ''; var cur = selPathwayId(ticket.id);
+      $('pathwaySelect').innerHTML = rt.pathways.map(function (p) { return '<option value="' + p.id + '"' + (p.id === cur ? ' selected' : '') + '>' + escapeHtml(p.label) + '</option>'; }).join('');
+    } else { pw.style.display = 'none'; $('pathwaySelect').innerHTML = ''; }
+    if (!isCustom && !ticket.taskBookOptional) { taskBookToggle.style.display = 'none'; }
+    var q = isCustom ? null : qualifying(ticket, ticket.categories), res = q && q.res;
+    var required = isCustom ? (Number(customDaysInput.value) || 1) : res.required;
+    var logged = isCustom ? totalDays() : res.effective;
+    var ratio = required ? Math.min(1, logged / required) : 1;
     var pct = Math.round(ratio * 100);
-    var complete = logged >= required;
+    var complete = isCustom ? logged >= required : res.met;
 
     countTo(ticketPct, pct);
-    countTo(ticketLogged, isCustom ? logged : (q.raw != null ? q.raw : logged));
+    countTo(ticketLogged, Math.floor(isCustom ? logged : res.qualifying));
     ticketRequired.textContent = required;
     ringBar.style.strokeDasharray = RING_LEN;
     ringBar.style.strokeDashoffset = RING_LEN * (1 - ratio);
     ring.classList.toggle('complete', complete);
-    ticketRemaining.textContent = complete ? 'Requirement met 🎉' : (q.subShort && q.subShort >= required - (q.raw != null ? q.raw : logged)) ? q.subShort + ' more day' + (q.subShort === 1 ? '' : 's') + ' ' + (ticket.subPhrase || 'of the required kind') + ' needed' : (required - logged) + ' day' + (required - logged === 1 ? '' : 's') + ' to go';
+    var need = isCustom ? Math.max(0, required - logged) : res.needed;
+    ticketRemaining.textContent = complete ? 'Sea service estimate met' : (!isCustom && res.subShort && res.subShort >= required - res.qualifying)
+      ? R.fmtDays(res.subShort) + ' more day' + (res.subShort === 1 ? '' : 's') + ' ' + (ticket.subPhrase || '') + ' needed'
+      : R.fmtDays(need) + ' day' + (need === 1 ? '' : 's') + ' to go';
 
     if (wasComplete === false && complete) { completedThisRender = true; fx('complete'); setTimeout(function () { burstAt(ring); }, 150); }
     wasComplete = complete;
 
-    if (!isCustom && ticket.subCategories) {
-      var subRequired = ticketState.taskBook === 'with' ? ticket.subWithTaskBook : ticket.subWithoutTaskBook;
-      var subLogged = q.subDays != null ? q.subDays : sumFor(ticket, ticket.subCategories);
+    if (!isCustom && res.subRequired) {
+      var subRequired = res.subRequired, subLogged = res.sub.qualifying;
       ticketSubProgress.style.display = '';
-      ticketSubDaysLabel.textContent = subLogged + ' / ' + subRequired + ' days';
+      ticketSubDaysLabel.textContent = R.fmtDays(subLogged) + ' / ' + subRequired + ' days';
       ticketSubProgressFill.style.width = Math.min(100, Math.round((subLogged / subRequired) * 100)) + '%';
       ticketSubProgressFill.classList.toggle('complete', subLogged >= subRequired);
       ticketSubLabel.textContent = ticket.subLabel || '';
@@ -1691,19 +1680,21 @@
     ticketNote.textContent = ticket.note || '';
     var ab = $('applyBtn'); if (ab) ab.style.display = (isCustom || ticket.custom) ? 'none' : '';
     var gb = $('goalBtn');
-    if (isCustom || !goalAvailable(ticket)) { gb.style.display = 'none'; } else { var isGoal = goalIds.indexOf(ticket.id) !== -1; gb.style.display = ''; gb.classList.toggle('on', isGoal); gb.textContent = isGoal ? '\u2713 Working towards this (tap to remove)' : 'Work towards this ticket'; }
+    if (isCustom || !goalAvailable(ticket)) { gb.style.display = 'none'; } else { var isGoal = goalIds.indexOf(ticket.id) !== -1; gb.style.display = ''; gb.classList.toggle('on', isGoal); gb.textContent = isGoal ? '✓ Working towards this (tap to remove)' : 'Work towards this ticket'; }
     var hb = $('holdBtn');
     if (isCustom) { hb.style.display = 'none'; } else {
       var held = heldIds.indexOf(ticket.id) !== -1; hb.style.display = ''; hb.classList.toggle('on', held);
-      hb.textContent = held ? '\u2713 You hold this ticket (tap to undo)' : 'Mark as held';
+      hb.textContent = held ? '✓ You hold this ticket (tap to undo)' : 'Mark as held';
     }
     var bits = [];
-    if (!isCustom && heldIds.indexOf(ticket.id) !== -1) bits.push('You already hold this ticket \u2713');
-    else if (!isCustom && coveredBy(ticket.id)) bits.push('Covered by your ' + coveredBy(ticket.id).name + ' \u2713');
-    if (!isCustom && q.capped) bits.push(q.capped + ' not-underway day' + (q.capped === 1 ? '' : 's') + ' not counted: AMSA allows up to ' + q.cap + ' (' + (ticket.group === 'Deck' ? '15% of a deck' : '33% of an engineering') + ' certificate\u2019s days).');
-    if (!isCustom && q.catDays - q.capped > q.days) bits.push((q.catDays - q.days - q.capped) + ' day' + (q.catDays - q.days - q.capped === 1 ? '' : 's') + ' not counted: the vessel is too small, too low-powered, not inboard or not commercial for this ticket.');
-    if (!isCustom && ticket.verify) bits.push('\u26A0 Check this one: ' + ticket.verify);
-    if (!isCustom && q.unverified) bits.push(q.unverified + ' day' + (q.unverified === 1 ? '' : 's') + ' counted without vessel length/power on record.');
+    if (!isCustom && heldIds.indexOf(ticket.id) !== -1) bits.push('You already hold this ticket ✓');
+    else if (!isCustom && coveredBy(ticket.id)) bits.push('Covered by your ' + coveredBy(ticket.id).name + ' ✓');
+    if (!isCustom) {
+      var top = function (filter) { return Object.keys(res.reasons).filter(filter).sort(function (a, b) { return res.reasons[b] - res.reasons[a]; }).slice(0, 3).map(function (k) { return k + ' (' + R.fmtDays(res.reasons[k]) + ')'; }).join('; '); };
+      if (res.pending > 0) bits.push('⏳ ' + R.fmtDays(res.pending) + ' day' + (res.pending === 1 ? '' : 's') + ' pending, not counted until sorted: ' + top(function (k) { var c = 0; Object.keys(res.entries).forEach(function (id) { var en = res.entries[id]; if (en.p && en.why.indexOf(k) !== -1) c++; }); return c > 0; }) + '.');
+      if (res.excluded > 0) bits.push(R.fmtDays(res.excluded) + ' day' + (res.excluded === 1 ? '' : 's') + ' don’t count for this ticket: ' + top(function (k) { var c = 0; Object.keys(res.entries).forEach(function (id) { var en = res.entries[id]; if (en.x && en.why.indexOf(k) !== -1) c++; }); return c > 0 || k.indexOf('limit') !== -1; }) + '.');
+      if (complete) bits.push('This is an estimate of sea service only. The course, medical, assessments and AMSA’s own check of your evidence still apply.');
+    }
     ticketFilterNote.textContent = bits.join(' '); ticketFilterNote.style.display = bits.length ? '' : 'none';
     renderReqs(ticket, logged, required, isCustom);
   }
@@ -1745,6 +1736,9 @@
     saveChecklist(); renderTicketProgress(); fx(checklist[id][k] ? 'tick' : 'undo');
   });
 
+  $('pathwaySelect').addEventListener('change', function () {
+    ticketState.pathways = ticketState.pathways || {}; ticketState.pathways[ticketState.ticketId] = this.value; saveTicketState(); wasComplete = null; renderMain(); fx('tick');
+  });
   ticketSelect.addEventListener('change', function () {
     ticketState.ticketId = ticketSelect.value; saveTicketState(); wasComplete = null; renderTicketProgress(); fx('tick');
   });
@@ -1894,12 +1888,12 @@
         '<div class="entry-card"><div class="entry-top" data-open="' + escapeHtml(e.id) + '">' +
           '<div class="entry-main">' +
             '<div class="entry-title-row"><span class="entry-vessel">' + escapeHtml(e.vessel) + '</span>' +
-            '<span class="entry-code" style="background:' + color + '24;color:' + color + '">' + escapeHtml(e.category) + '</span>' + (Number(e.dual) > 0 ? '<span class="entry-code" style="background:rgba(48,209,88,0.16);color:#30D158">' + Math.min(Number(e.dual), Number(e.days)) + ' dual</span>' : '') + '</div>' +
+            '<span class="entry-code" style="background:' + color + '24;color:' + color + '">' + escapeHtml(e.category) + '</span>' + ((e.links || []).length ? '<span class="entry-code" style="background:rgba(48,209,88,0.16);color:#30D158">' + R.fmtDays((e.links || []).reduce(function (n, l) { return n + (Number(l.days) || 0); }, 0)) + ' dual</span>' : '') + '</div>' +
             '<div class="entry-dates">' + dateLine + '</div>' +
             (detailParts.length ? '<div class="entry-details">' + escapeHtml(detailParts.join(' · ')) + '</div>' : '') +
             (e.notes ? '<div class="entry-notes">' + escapeHtml(e.notes) + '</div>' : '') +
           '</div>' +
-          '<div class="entry-days"><b>' + Number(e.days) + '</b><span>day' + (Number(e.days) === 1 ? '' : 's') + '</span></div>' +
+          (function () { var ed = R.entryDays(e) || 0, wd = Math.floor(ed + 1e-9), hh = Math.round((ed - wd) * 80) / 10; return '<div class="entry-days"><b>' + wd + '</b><span>day' + (wd === 1 ? '' : 's') + (hh ? ' + ' + hh + ' h' : '') + '</span></div>'; })() +
         '</div><div class="entry-act">' + act + '</div></div></div>';
     });
     listHtml += '</div>';
@@ -1963,7 +1957,7 @@
     card.classList.add('snap'); card.style.transform = 'translateX(-110%)';
     row.classList.add('swiping', 'removing');
     setTimeout(function () {
-      entries.splice(idx, 1); saveEntries(); renderMain();
+      entries.splice(idx, 1); entries.forEach(function (o) { if (o.links) o.links = o.links.filter(function (l) { return l.to !== removed.id; }); }); saveEntries(); renderMain();
       showToast('Entry deleted', 'Undo', function () {
         entries.push(removed); saveEntries(); renderMain(); fx('undo');
       });
@@ -2277,7 +2271,7 @@
           put('name', profile.name); put('dob', auDate(profile.dob)); put('phone', profile.phone);
           put('company', e.owner); put('position', e.position); put('vessel', e.vessel); put('vesselId', e.vesselId);
           put('start', auDate(e.start)); put('end', auDate(e.end || e.start)); put('days', e.days);
-          put('mode', e.modeOfOperation); put('type', e.operationType); put('duty', DUTY_FORM[e.category] || e.category);
+          put('mode', ({ VA: 'VU', VG: 'VU', NUA: 'NUD' })[e.modeOfOperation] || e.modeOfOperation); put('type', e.operationType === 'O' ? '' : e.operationType); put('duty', DUTY_FORM[e.category] || e.category);
           put('length', e.vesselLength); put('prop', e.propulsion); put('power', e.vesselPower); put('engines', e.numEngines);
           put('supName', e.supName); put('supPos', e.supPosition); put('supEmail', e.supEmail); put('supPhone', e.supPhone); put('supCert', e.supCert);
           if (profile.sig) put('signDate', auDate(isoDate(new Date())));
@@ -2488,6 +2482,7 @@
     e.supRole = r.r || e.supRole; e.supRoleOther = r.ro || ''; e.supSig = r.png; e.supDate = (r.t || '').slice(0, 10) || isoDate(new Date());
     if (Number(r.d) !== Number(e.days)) { e.daysLogged = e.days; e.days = Number(r.d); }
     if (r.s && r.e && (r.s !== e.start || r.e !== (e.end || e.start))) { e.datesLogged = { s: e.start, e: e.end || e.start }; e.start = r.s; e.end = r.e; }
+    e.supAttest = { name: e.supName || '', position: e.supPosition || '', cert: e.supCert || '', role: e.supRole || '', from: e.start || '', to: e.end || e.start || '', days: Number(e.days) || 0, duty: e.category, signed: e.supDate };
     saveEntries(); renderMain(); closeSigned(); fx('success'); showToast('Added. Check the form and save it.');
     if (r.token && cloudOn()) { Cloud.markApplied(r.token).catch(function () {}); delete pendingSigned[e.id]; renderMain(); }
     setTimeout(function () { openPdfSheet(e.id); }, 350);
@@ -2543,7 +2538,7 @@
   }
   function ensureSupPad() {
     supSigPad = sigPad($('supSigCv'), $('supSigHint'), function (url) {
-      pdfEntry.supSig = url; pdfEntry.supDate = url ? isoDate(new Date()) : ''; saveEntries(); updateSignCard(); renderMain(); schedulePdf();
+      pdfEntry.supSig = url; pdfEntry.supDate = url ? isoDate(new Date()) : ''; pdfEntry.supAttest = url ? { name: pdfEntry.supName || '', position: pdfEntry.supPosition || '', cert: pdfEntry.supCert || '', role: pdfEntry.supRole || '', from: pdfEntry.start || '', to: pdfEntry.end || pdfEntry.start || '', days: Number(pdfEntry.days) || 0, duty: pdfEntry.category, signed: pdfEntry.supDate, onDevice: true } : null; saveEntries(); updateSignCard(); renderMain(); schedulePdf();
     });
     supSigPad.set(pdfEntry.supSig || '');
   }
@@ -2656,7 +2651,7 @@
     form = defaultForm(); autoCalc = true; calendarMonth = new Date();
     vesselNameInput.value = ''; vesselIdInput.value = ''; vesselLengthInput.value = ''; vesselPowerInput.value = ''; vesselEnginesInput.value = ''; vesselOwnerInput.value = '';
     [supNameInput, supPositionInput, supCertInput, supPhoneInput, supEmailInput].forEach(function (el) { el.value = ''; });
-    propulsionSelect.value = 'I'; operationTypeSelect.value = 'C'; modeOfOperationSelect.value = 'VU'; $('yachtBox').checked = false;
+    propulsionSelect.value = 'I'; fuelSelect.value = ''; $('enginePowers').value = ''; $('vesselKind').value = ''; $('vesselArea').value = ''; operationTypeSelect.value = 'C'; modeOfOperationSelect.value = 'VU'; $('yachtBox').checked = false;
     positionInput.value = ''; dutyCategorySelect.value = 'D'; dutyCategory2Select.value = ''; $('dutyCategory2').parentNode.parentNode.style.display = ''; notesInput.value = ''; daysInput.value = 1;
     autoCalcBtn.classList.add('active'); autoCalcBtn.textContent = 'Auto (from dates)';
     sheetBody.scrollTop = 0;
@@ -2666,7 +2661,7 @@
   function populateKnownVessels() {
     var byName = {};
     entries.slice().sort(function (a, b) { return (a.start || '').localeCompare(b.start || ''); }).forEach(function (e) {
-      byName[e.vessel] = { vessel: e.vessel, vesselId: e.vesselId || '', vesselLength: e.vesselLength || '', vesselPower: e.vesselPower || '', propulsion: e.propulsion || 'I', owner: e.owner || '', numEngines: e.numEngines || '' };
+      byName[e.vessel] = { vessel: e.vessel, vesselId: e.vesselId || '', vesselLength: e.vesselLength || '', vesselPower: e.vesselPower || '', propulsion: e.propulsion || 'I', owner: e.owner || '', numEngines: e.numEngines || '', fuel: e.fuel || '', enginePowers: e.enginePowers || '', vesselKind: e.vesselKind || '', vesselArea: e.vesselArea || '' };
     });
     var list = Object.keys(byName).map(function (k) { return byName[k]; }).sort(function (a, b) { return a.vessel.localeCompare(b.vessel); });
     if (list.length > 0) {
@@ -2677,7 +2672,7 @@
       knownVesselSelect.onchange = function () {
         var v = byName[knownVesselSelect.value]; if (!v) return;
         vesselNameInput.value = v.vessel; vesselIdInput.value = v.vesselId; vesselLengthInput.value = v.vesselLength;
-        vesselPowerInput.value = v.vesselPower; propulsionSelect.value = v.propulsion; vesselOwnerInput.value = v.owner; vesselEnginesInput.value = v.numEngines; updateSaveButtonState(); fx('tick');
+        vesselPowerInput.value = v.vesselPower; propulsionSelect.value = v.propulsion; fuelSelect.value = v.fuel || ''; $('enginePowers').value = v.enginePowers || ''; $('vesselKind').value = v.vesselKind || ''; $('vesselArea').value = v.vesselArea || ''; vesselOwnerInput.value = v.owner; vesselEnginesInput.value = v.numEngines; updateSaveButtonState(); fx('tick');
       };
     } else { knownVesselField.style.display = 'none'; }
   }
@@ -2703,7 +2698,7 @@
     editingId = id; resetForm();
     vesselNameInput.value = e.vessel || ''; vesselIdInput.value = e.vesselId || ''; vesselLengthInput.value = e.vesselLength || ''; vesselPowerInput.value = e.vesselPower || '';
     vesselEnginesInput.value = e.numEngines || ''; vesselOwnerInput.value = e.owner || '';
-    propulsionSelect.value = e.propulsion || 'I'; operationTypeSelect.value = e.operationType || 'C'; $('yachtBox').checked = !!e.yacht; modeOfOperationSelect.value = e.modeOfOperation || 'VU';
+    propulsionSelect.value = e.propulsion || 'I'; fuelSelect.value = e.fuel || ''; $('enginePowers').value = e.enginePowers || ''; $('vesselKind').value = e.vesselKind || ''; $('vesselArea').value = e.vesselArea || ''; operationTypeSelect.value = e.operationType || 'C'; $('yachtBox').checked = !!e.yacht; modeOfOperationSelect.value = e.modeOfOperation || 'VU';
     positionInput.value = e.position || ''; dutyCategorySelect.value = e.category || 'D'; $('dutyCategory2').parentNode.parentNode.style.display = 'none'; notesInput.value = e.notes || '';
     supNameInput.value = e.supName || ''; supPositionInput.value = e.supPosition || ''; supCertInput.value = e.supCert || ''; supPhoneInput.value = e.supPhone || ''; supEmailInput.value = e.supEmail || '';
     form.start = e.start || ''; form.end = e.end || ''; form.days = e.days;
@@ -2774,7 +2769,7 @@
     var e = entries.filter(function (x) { return x.id === editingId; })[0]; if (!e) { closeModal(); return; }
     var before = [e.vessel, e.vesselId, e.start, e.end, Number(e.days), e.category, e.position || ''].join('|');
     e.vessel = vessel; e.vesselId = vesselIdInput.value.trim(); e.position = positionInput.value.trim(); e.vesselLength = vesselLengthInput.value; e.vesselPower = vesselPowerInput.value;
-    e.propulsion = propulsionSelect.value; e.numEngines = vesselEnginesInput.value; e.owner = vesselOwnerInput.value.trim();
+    e.propulsion = propulsionSelect.value; e.fuel = fuelSelect.value; e.enginePowers = $('enginePowers').value.trim(); e.vesselKind = $('vesselKind').value.trim(); e.vesselArea = $('vesselArea').value.trim(); e.numEngines = vesselEnginesInput.value; e.owner = vesselOwnerInput.value.trim();
     e.supName = supNameInput.value.trim(); e.supPosition = supPositionInput.value.trim(); e.supCert = supCertInput.value.trim(); e.supPhone = supPhoneInput.value.trim(); e.supEmail = supEmailInput.value.trim();
     e.operationType = operationTypeSelect.value; e.modeOfOperation = modeOfOperationSelect.value; e.category = dutyCategorySelect.value;
     e.start = form.start; e.end = form.end; e.days = Number(daysInput.value); e.notes = notesInput.value.trim();
@@ -2792,12 +2787,12 @@
     if (editingId) { saveEdit(vessel); return; }
     var entry = {
       id: uuid(), vessel: vessel, vesselId: vesselIdInput.value.trim(), position: positionInput.value.trim(),
-      vesselLength: vesselLengthInput.value, vesselPower: vesselPowerInput.value, propulsion: propulsionSelect.value, numEngines: vesselEnginesInput.value, owner: vesselOwnerInput.value.trim(),
+      vesselLength: vesselLengthInput.value, vesselPower: vesselPowerInput.value, propulsion: propulsionSelect.value, fuel: fuelSelect.value, enginePowers: $('enginePowers').value.trim(), vesselKind: $('vesselKind').value.trim(), vesselArea: $('vesselArea').value.trim(), numEngines: vesselEnginesInput.value, owner: vesselOwnerInput.value.trim(),
       supName: supNameInput.value.trim(), supPosition: supPositionInput.value.trim(), supCert: supCertInput.value.trim(), supPhone: supPhoneInput.value.trim(), supEmail: supEmailInput.value.trim(),
       operationType: operationTypeSelect.value, modeOfOperation: modeOfOperationSelect.value, yacht: $('yachtBox').checked, category: dutyCategorySelect.value,
       start: form.start, end: form.end, days: Number(daysInput.value), notes: notesInput.value.trim()
     };
-    var c2 = dutyCategory2Select.value; if (c2 && c2 !== entry.category) { var pair = JSON.parse(JSON.stringify(entry)); pair.id = uuid(); pair.category = c2; entry.dual = pair.dual = Number(entry.days) || 0; entries.push(pair); }
+    var c2 = dutyCategory2Select.value; if (c2 && c2 !== entry.category) { var pair = JSON.parse(JSON.stringify(entry)); pair.id = uuid(); pair.category = c2; entries.push(pair); addLink(entry, pair, Number(entry.days) || 0); }
     entries.push(entry); lastAddedId = entry.id; saveEntries();
     closeModal(true);
     setTimeout(function () { completedThisRender = false; renderMain(); if (!completedThisRender) fx('success'); burst(innerWidth / 2, grandTotalEl.getBoundingClientRect().top + 30, completedThisRender ? 0 : 34); showToast('Added ' + entry.days + ' day' + (entry.days === 1 ? '' : 's') + ' · ' + entry.vessel); }, 250);
@@ -2805,18 +2800,18 @@
 
   // ---- Quick add: "+1 day" after a trip, or a lump of past service ----
   var QUICK_KEY = 'askel-quick';
-  var QUICK_DUTIES = ['D', 'GPH', 'INW', 'C', 'EIC', 'EW', 'E/ED', 'AE/ED', 'AEIC'];
+  var QUICK_DUTIES = ['D', 'GPH', 'INW', 'C', 'C3', 'EIC', 'EW', 'E/ED', 'AE/ED', 'AEIC'];
   function dutyName(c) { var d = DUTY_CATEGORIES.filter(function (k) { return k.code === c; })[0]; return d ? d.name : c; }
   var quickOverlay = $('quickOverlay'), quickSheet = $('quickSheet'), quickBody = $('quickBody');
-  var qk = { vessel: '', duties: ['D'], when: 'today', date: '', days: 1, nu: false, tally: true, unit: 'days', vl: '', vp: '', vprop: 'I', vid: '' };
+  var qk = { vessel: '', duties: ['D'], when: 'today', date: '', days: 1, nu: false, tally: true, unit: 'days', vl: '', vp: '', vprop: 'I', vfuel: '', vid: '' };
   function isoDay(d) { var z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); }
   function quickVessels() {
     var m = {};
     entries.slice().sort(function (a, b) { return (a.end || a.start || '').localeCompare(b.end || b.start || ''); }).forEach(function (e) { if (e.vessel) m[e.vessel] = e; });
     return Object.keys(m).map(function (k) { return m[k]; }).reverse().slice(0, 6);
   }
-  function quickN() { return Math.max(1, (Number(qk.days) || 1) * (qk.unit === 'weeks' ? 7 : 1)); }
-  function quickLabel() { var k = Math.max(1, Number(qk.days) || 1); return qk.unit === 'weeks' ? 'Add ' + k + ' week' + (k === 1 ? '' : 's') + ' (' + (k * 7) + ' days)' : 'Add ' + k + ' day' + (k === 1 ? '' : 's'); }
+  function quickN() { return qk.unit === 'hours' ? 0 : Math.max(1, (Number(qk.days) || 1) * (qk.unit === 'weeks' ? 7 : 1)); }
+  function quickLabel() { var k = Math.max(1, Number(qk.days) || 1); return qk.unit === 'hours' ? 'Add ' + k + ' hour' + (k === 1 ? '' : 's') : qk.unit === 'weeks' ? 'Add ' + k + ' week' + (k === 1 ? '' : 's') + ' (' + (k * 7) + ' days)' : 'Add ' + k + ' day' + (k === 1 ? '' : 's'); }
   function isoAddDays(iso, n) { var d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return isoDay(d); }
   function quickDateISO() { return qk.when === 'today' ? isoDay(new Date()) : qk.when === 'yesterday' ? isoDay(new Date(Date.now() - 86400000)) : qk.when === 'pick' ? qk.date : ''; }
   function quickMode(c) { return qk.nu ? (DUTY_CATEGORIES.filter(function (k) { return k.code === c; })[0] || {}).group === 'Engineering' ? 'NUE' : 'NUD' : 'VU'; }
@@ -2837,6 +2832,7 @@
         '<div class="field row-2"><div><label class="field-label" for="qkLen">Length (m)</label><input type="number" inputmode="decimal" min="0" id="qkLen" value="' + escapeHtml(qk.vl) + '" /></div>' +
         '<div><label class="field-label" for="qkPow">Power (kW)</label><input type="number" inputmode="decimal" min="0" id="qkPow" value="' + escapeHtml(qk.vp) + '" /></div></div>' +
         '<div class="field"><label class="field-label" for="qkProp">Propulsion</label><div class="select-wrap" style="margin:0;"><select id="qkProp">' + PROPULSION_TYPES.map(function (t) { return '<option value="' + t.code + '"' + (qk.vprop === t.code ? ' selected' : '') + '>' + t.name + '</option>'; }).join('') + '</select></div></div>' +
+        '<div class="field"><label class="field-label" for="qkFuel">Fuel</label><div class="select-wrap" style="margin:0;"><select id="qkFuel"><option value="">Not sure</option>' + FUEL_TYPES.map(function (t) { return '<option value="' + t.code + '"' + (qk.vfuel === t.code ? ' selected' : '') + '>' + t.name + '</option>'; }).join('') + '</select></div></div>' +
         '<div class="field"><label class="field-label" for="qkVid">Registration / call sign</label><input type="text" id="qkVid" autocomplete="off" autocapitalize="characters" placeholder="Optional" value="' + escapeHtml(qk.vid) + '" /></div></div>';
     }
     h += '<div class="form-card"><p class="section-title">What did you do?</p><div class="role-chips">' + QUICK_DUTIES.map(function (d) { return '<button type="button" data-qd="' + d + '"' + (qk.duties.indexOf(d) !== -1 ? ' class="on"' : '') + '>' + escapeHtml(dutyName(d)) + '</button>'; }).join('') + '</div>' +
@@ -2844,8 +2840,9 @@
     h += '<div class="form-card"><p class="section-title">When</p><div class="role-chips">' + [['today', 'Today'], ['yesterday', 'Yesterday'], ['pick', 'Pick a date'], ['none', 'No exact date']].map(function (w) { return '<button type="button" data-qw="' + w[0] + '"' + (qk.when === w[0] ? ' class="on"' : '') + '>' + w[1] + '</button>'; }).join('') + '</div>' +
       (qk.when === 'pick' ? '<div class="field" style="margin-top:10px;"><input type="date" id="qkDate" value="' + escapeHtml(qk.date) + '" max="' + isoDay(new Date()) + '" /></div>' : '') +
       (qk.when === 'none' ? '<p class="field-hint" style="margin:10px 0 0;">For older service where you only know roughly how many days. You can add dates later.</p>' : '') +
-      '<div class="qk-unit"><p class="section-title" style="margin:16px 0 8px;">How long</p><div class="role-chips"><button type="button" data-qu="days"' + (qk.unit === 'days' ? ' class="on"' : '') + '>Days</button><button type="button" data-qu="weeks"' + (qk.unit === 'weeks' ? ' class="on"' : '') + '>Weeks</button></div></div><div class="qk-step" style="margin-top:10px;"><button type="button" id="qkMinus" aria-label="One less">−</button><input type="number" inputmode="numeric" id="qkDays" min="1" value="' + qk.days + '" /><button type="button" id="qkPlus" aria-label="One more">+</button></div>' +
+      '<div class="qk-unit"><p class="section-title" style="margin:16px 0 8px;">How long</p><div class="role-chips"><button type="button" data-qu="days"' + (qk.unit === 'days' ? ' class="on"' : '') + '>Days</button><button type="button" data-qu="weeks"' + (qk.unit === 'weeks' ? ' class="on"' : '') + '>Weeks</button><button type="button" data-qu="hours"' + (qk.unit === 'hours' ? ' class="on"' : '') + '>Hours</button></div></div><div class="qk-step" style="margin-top:10px;"><button type="button" id="qkMinus" aria-label="One less">−</button><input type="number" inputmode="numeric" id="qkDays" min="1" value="' + qk.days + '" /><button type="button" id="qkPlus" aria-label="One more">+</button></div>' +
       (qk.unit === 'weeks' ? '<p class="field-hint" style="margin:8px 0 0;"><span class="qk-wk">' + (Number(qk.days) || 1) * 7 + ' days</span>' + (qk.when === 'none' ? '.' : ', counted back from the date you chose. Good for swing work.') + '</p>' : '') +
+      (qk.unit === 'hours' ? '<p class="field-hint" style="margin:8px 0 0;">Short periods add up: 8 hours make a day. At most 8 hours count on any one date.</p>' : '') +
       '<label class="set-row" style="margin-top:12px;"><span class="n">Not underway<small>Alongside, refit or maintenance. AMSA caps how many of these count.</small></span><input type="checkbox" class="switch" id="qkNu"' + (qk.nu ? ' checked' : '') + ' /></label>';
     var m = quickMatch();
     if (m) h += '<label class="set-row"><span class="n">Add to your existing entry<small>' + escapeHtml(m.vessel) + ' · ' + qk.duties.map(dutyName).join(' + ') + ' · ' + Number(m.days) + ' days so far</small></span><input type="checkbox" class="switch" id="qkTally"' + (qk.tally ? ' checked' : '') + ' /></label>';
@@ -2856,7 +2853,7 @@
   function openQuick() {
     try { var sv = JSON.parse(localStorage.getItem(QUICK_KEY) || 'null'); if (sv) { qk.vessel = sv.vessel || ''; qk.duties = sv.duties && sv.duties.length ? sv.duties : ['D']; qk.nu = false; } } catch (e) {}
     var vs = quickVessels(); if (!vs.length) qk.vessel = qk.vessel || ''; else if (!vs.some(function (e) { return e.vessel === qk.vessel; })) qk.vessel = vs[0].vessel;
-    qk.when = 'today'; qk.unit = 'days'; qk.days = 1; qk.date = ''; qk.newv = false; qk.tally = true; qk.vl = ''; qk.vp = ''; qk.vprop = 'I'; qk.vid = '';
+    qk.when = 'today'; qk.unit = 'days'; qk.days = 1; qk.date = ''; qk.newv = false; qk.tally = true; qk.vl = ''; qk.vp = ''; qk.vprop = 'I'; qk.vfuel = ''; qk.vid = '';
     drawQuick(); document.body.style.overflow = 'hidden'; quickOverlay.classList.add('open'); fx('open');
   }
   function closeQuick() { quickOverlay.classList.remove('open'); quickSheet.style.transform = ''; document.body.style.overflow = ''; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
@@ -2879,35 +2876,43 @@
   quickBody.addEventListener('change', function (ev) {
     var t = ev.target;
     if (t.id === 'qkProp') qk.vprop = t.value;
+    else if (t.id === 'qkFuel') qk.vfuel = t.value;
     else if (t.id === 'qkNu') { qk.nu = t.checked; drawQuick(); } else if (t.id === 'qkTally') qk.tally = t.checked;
   });
   $('quickSave').addEventListener('click', function () {
+    var hoursMode = qk.unit === 'hours', hrs = hoursMode ? Math.max(1, Math.min(24, Number(qk.days) || 1)) : 0;
     var n = quickN(), vessel = qk.vessel.trim(); if (!vessel) return;
     var d = quickDateISO(), ds = d, de = d; if (d && qk.unit === 'weeks') ds = isoAddDays(d, -(n - 1));
-    var duties = qk.duties.slice(), dual = duties.length === 2, undos = [], first = null;
+    var duties = qk.duties.slice(), dual = duties.length === 2, undos = [], first = null, touched = [];
     var base = entries.filter(function (e) { return e.vessel === vessel; }).sort(function (a, b) { return (b.end || b.start || '').localeCompare(a.end || a.start || ''); })[0] || {};
     var found = duties.map(function (c) { return qk.tally ? quickMatchFor(c) : null; });
-    var report = '';
+    function addHours(e) { e.hourLog = e.hourLog || {}; var key = d || 'undated'; e.hourLog[key] = Math.min(8, (Number(e.hourLog[key]) || 0) + hrs); }
     duties.forEach(function (c, i) {
       var m = found[i];
       if (m) {
-        var snap = { days: m.days, start: m.start, end: m.end, dual: m.dual };
-        m.days = Number(m.days) + n; if (dual) m.dual = (Number(m.dual) || 0) + n; if (ds) { if (!m.start || ds < m.start) m.start = ds; if (!m.end || de > m.end) m.end = de; }
-        undos.push(function () { m.days = snap.days; m.start = snap.start; m.end = snap.end; m.dual = snap.dual; }); first = first || m; report = m.days;
+        var snap = JSON.stringify({ days: m.days, start: m.start, end: m.end, hourLog: m.hourLog || null, links: m.links || null });
+        if (hoursMode) addHours(m); else m.days = Number(m.days) + n;
+        if (ds) { if (!m.start || ds < m.start) m.start = ds; if (!m.end || de > m.end) m.end = de; }
+        undos.push(function () { var o = JSON.parse(snap); m.days = o.days; m.start = o.start; m.end = o.end; if (o.hourLog) m.hourLog = o.hourLog; else delete m.hourLog; if (o.links) m.links = o.links; else delete m.links; });
+        first = first || m; touched.push(m);
       } else {
-        var nv = !base.vessel; var ne = { id: uuid(), tally: true, vessel: vessel, vesselId: nv ? qk.vid.trim() : (base.vesselId || ''), position: base.position || '', vesselLength: nv ? qk.vl : (base.vesselLength || ''), vesselPower: nv ? qk.vp : (base.vesselPower || ''), propulsion: nv ? qk.vprop : (base.propulsion || 'I'), numEngines: base.numEngines || '', owner: base.owner || '',
+        var nv = !base.vessel; var ne = { id: uuid(), tally: true, vessel: vessel, vesselId: nv ? qk.vid.trim() : (base.vesselId || ''), position: base.position || '', vesselLength: nv ? qk.vl : (base.vesselLength || ''), vesselPower: nv ? qk.vp : (base.vesselPower || ''), propulsion: nv ? qk.vprop : (base.propulsion || 'I'), fuel: nv ? qk.vfuel : (base.fuel || ''),
+          enginePowers: base.enginePowers || '', vesselKind: base.vesselKind || '', vesselArea: base.vesselArea || '', numEngines: base.numEngines || '', owner: base.owner || '',
           supName: base.supName || '', supPosition: base.supPosition || '', supCert: base.supCert || '', supPhone: base.supPhone || '', supEmail: base.supEmail || '',
-          operationType: base.operationType || 'C', modeOfOperation: quickMode(c), yacht: !!base.yacht, category: c, start: ds, end: de, days: n, notes: d ? '' : 'Earlier service, exact dates not recorded.' };
-        if (dual) ne.dual = n;
-        entries.push(ne); first = first || ne; report = n; undos.push(function () { entries = entries.filter(function (e) { return e.id !== ne.id; }); });
+          operationType: base.operationType || 'C', modeOfOperation: quickMode(c), yacht: !!base.yacht, category: c, start: ds, end: de, days: hoursMode ? 0 : n, notes: d ? '' : 'Earlier service, exact dates not recorded.' };
+        if (hoursMode) addHours(ne);
+        entries.push(ne); first = first || ne; touched.push(ne);
+        undos.push(function () { entries = entries.filter(function (e) { return e.id !== ne.id; }); entries.forEach(function (o) { if (o.links) o.links = o.links.filter(function (l) { return l.to !== ne.id; }); }); });
       }
     });
+    if (dual && touched.length === 2) addLink(touched[0], touched[1], hoursMode ? Math.min(8, hrs) / 8 : n);
     lastAddedId = first && first.id;
-    var msg = 'Added ' + n + ' day' + (n === 1 ? '' : 's') + (dual ? ' as a dual day' : '') + ' on ' + vessel + '';
+    var amount = hoursMode ? hrs + ' hour' + (hrs === 1 ? '' : 's') : n + ' day' + (n === 1 ? '' : 's');
+    var msg = 'Added ' + amount + (dual ? ' as a dual day' : '') + ' on ' + vessel;
     try { localStorage.setItem(QUICK_KEY, JSON.stringify({ vessel: vessel, duties: duties })); } catch (e) {}
     saveEntries(); closeQuick();
     setTimeout(function () { completedThisRender = false; renderMain(); if (!completedThisRender) fx('success'); burst(innerWidth / 2, grandTotalEl.getBoundingClientRect().top + 30, completedThisRender ? 0 : 26);
-      showToast(msg, 'Undo', function () { undos.forEach(function (u) { u(); }); saveEntries(); renderMain(); fx('undo'); }); }, 250);
+      showToast(msg, 'Undo', function () { undos.reverse().forEach(function (u) { u(); }); saveEntries(); renderMain(); fx('undo'); }); }, 250);
   });
   $('quickFull').addEventListener('click', function () { closeQuick(); setTimeout(openModal, 280); });
   $('closeQuickBtn').addEventListener('click', closeQuick);
@@ -2966,10 +2971,18 @@
     ['General', 'Deck', 'Engineering'].forEach(function (g) {
       html += '<div class="group-label">' + g + '</div>';
       TICKETS.filter(function (t) { return t.group === g; }).forEach(function (t) {
-        html += '<label class="set-row"><span class="n">' + escapeHtml(t.name) + '<small data-cov="' + t.id + '"></small></span><input type="checkbox" class="switch" data-held="' + t.id + '" ' + (heldIds.indexOf(t.id) !== -1 ? 'checked' : '') + ' /></label>';
+        var isHeld = heldIds.indexOf(t.id) !== -1;
+        html += '<label class="set-row"><span class="n">' + escapeHtml(t.name) + '<small data-cov="' + t.id + '"></small></span><input type="checkbox" class="switch" data-held="' + t.id + '" ' + (isHeld ? 'checked' : '') + ' /></label>';
+        if (isHeld) html += '<div class="field held-date"><label class="field-label" for="hd_' + t.id + '">Date issued</label><input type="date" id="hd_' + t.id + '" data-helddate="' + t.id + '" value="' + escapeHtml(heldDates[t.id] || '') + '" /></div>';
       });
     });
-    html += '<p class="field-hint" style="text-align:center;margin:18px 0 6px;"><a href="https://askel.com.au/privacy.html" target="_blank" rel="noopener" style="color:inherit;">Privacy policy</a> \u00b7 <a href="https://askel.com.au/terms.html" target="_blank" rel="noopener" style="color:inherit;">Terms</a></p>';
+    html += '<div class="group-label">Other qualifications</div><p class="field-hint" style="margin:0 0 8px;">Some tickets only count sea service done while you held one of these.</p>';
+    R.EXTRA_QUALS.forEach(function (q) {
+      var on = !!(extraQuals[q.id] && extraQuals[q.id].held);
+      html += '<label class="set-row"><span class="n">' + escapeHtml(q.name) + '</span><input type="checkbox" class="switch" data-xqual="' + q.id + '" ' + (on ? 'checked' : '') + ' /></label>';
+      if (on) html += '<div class="field held-date"><label class="field-label" for="xq_' + q.id + '">Date issued</label><input type="date" id="xq_' + q.id + '" data-xqdate="' + q.id + '" value="' + escapeHtml((extraQuals[q.id] && extraQuals[q.id].date) || '') + '" /></div>';
+    });
+    html += '<p class="field-hint" style="text-align:center;margin:18px 0 6px;"><a href="https://askel.com.au/privacy.html" target="_blank" rel="noopener" style="color:inherit;">Privacy policy</a> \u00b7 <a href="https://askel.com.au/terms.html" target="_blank" rel="noopener" style="color:inherit;">Terms</a><br>Rules ' + escapeHtml(R.RULESET.version) + ' \u00b7 Marine Order 505, compilation ' + escapeHtml(R.RULESET.compilation.split(',')[0]) + ', checked ' + escapeHtml(R.RULESET.verified) + '</p>';
     settingsBody.innerHTML = html + '</div>';
     updateCoverHints();
   }
@@ -3038,7 +3051,7 @@
     var id = el.getAttribute('data-held'); if (!id) return;
     var i = heldIds.indexOf(id);
     if (el.checked && i === -1) heldIds.push(id); else if (!el.checked && i !== -1) heldIds.splice(i, 1);
-    saveHeld(); updateCoverHints(); renderMain(); fx('toggle');
+    saveHeld(); var keepH = settingsBody.scrollTop; renderSettings(); settingsBody.scrollTop = keepH; renderMain(); fx('toggle');
   });
   function openSettings() { renderSettings(); settingsBody.scrollTop = 0; document.body.style.overflow = 'hidden'; settingsOverlay.classList.add('open'); fx('open'); }
   function closeSettings() {
@@ -3061,7 +3074,7 @@
   function goalMode(t) { return goalTB[t.id] || ticketState.taskBook; }
   function goalLabel(t) { return t.withTaskBook === t.withoutTaskBook ? (t.withTaskBook === 1 ? '1 day of sea service' : t.withTaskBook + ' days of sea service') : t.withTaskBook + ' days with a task book, ' + t.withoutTaskBook + ' without'; }
   function goalReq(t) { return goalMode(t) === 'with' ? t.withTaskBook : t.withoutTaskBook; }
-  function goalAvailable(t) { return !t.custom && !t.qualOnly && heldIds.indexOf(t.id) === -1 && !coveredBy(t.id); }
+  function goalAvailable(t) { return !t.custom && !t.qualOnly && heldIds.indexOf(t.id) === -1; }
   function activeGoals() { return goalIds.map(function (id) { return TICKETS.filter(function (t) { return t.id === id; })[0]; }).filter(function (t) { return t && goalAvailable(t); }); }
   function renderGoals() {
     var box = $('goalStrip'), gs = activeGoals();
@@ -3549,6 +3562,12 @@
   });
   $('onbBack').addEventListener('click', function () { if (onbStep > 0) { fx('tick'); if (onbStep === 1) onbSaveName(); onbStep--; renderOnb(); } });
   $('onbSkip').addEventListener('click', function () { onbSaveName(); closeOnb(); });
+  settingsBody.addEventListener('change', function (ev) {
+    var t = ev.target, id;
+    if ((id = t.getAttribute && t.getAttribute('data-helddate'))) { if (t.value) heldDates[id] = t.value; else delete heldDates[id]; saveQuals(); renderMain(); return; }
+    if ((id = t.getAttribute && t.getAttribute('data-xqdate'))) { extraQuals[id] = extraQuals[id] || { held: true }; extraQuals[id].date = t.value; saveQuals(); renderMain(); return; }
+    if ((id = t.getAttribute && t.getAttribute('data-xqual'))) { extraQuals[id] = extraQuals[id] || {}; extraQuals[id].held = t.checked; saveQuals(); var keep = settingsBody.scrollTop; renderSettings(); settingsBody.scrollTop = keep; renderMain(); fx('toggle'); }
+  });
   onbBody.addEventListener('change', function (ev) {
     var kind = ev.target.getAttribute && ev.target.getAttribute('data-onb'); if (!kind) return;
     var id = ev.target.getAttribute('data-id'), list = kind === 'held' ? heldIds : goalIds, i = list.indexOf(id);
@@ -3610,12 +3629,10 @@
   function closePack() { packOverlay.classList.remove('open'); packSheet.style.transform = ''; document.body.style.overflow = ''; }
   $('closePackBtn').addEventListener('click', closePack); packOverlay.addEventListener('click', function (e) { if (e.target === packOverlay) closePack(); }); makeDraggable($('packHead'), packSheet, closePack);
   function entryCountsFor(e, t, mode) {
-    if (t.categories && !hasCat(t.categories, e)) return false;
-    var len = e.vesselLength === '' || e.vesselLength == null ? null : Number(e.vesselLength), pow = e.vesselPower === '' || e.vesselPower == null ? null : Number(e.vesselPower);
-    if (t.minLength && len !== null && len < t.minLength) return false; if (t.minPower && pow !== null && pow < t.minPower) return false; if (t.inboard && e.propulsion && e.propulsion !== 'I') return false;
-    if ((t.commercial === 'always' || (t.commercial === 'with' && mode === 'with')) && e.operationType && e.operationType !== 'C') return false;
-    return true;
+    var r = evalTicket(t, { taskBook: mode }); var c = r && r.entries[e.id];
+    return !!(c && c.q > 0);
   }
+
   function packRows(t, docs) {
     var mode = goalMode(t), req = goalReq(t), r = REQS[t.id] || {}, rows = [];
     if (t.qualOnly) { rows.push({ st: 'info', t: 'Sea service', d: 'AMSA does not ask for sea service days for this certificate. You qualify through the sailing and engine qualifications below.' }); } else {

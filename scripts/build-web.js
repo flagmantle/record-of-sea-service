@@ -7,4 +7,5 @@ html = html.replace(/(["'])\.\.\//g, '$1');   // ../cloud.js -> cloud.js, since 
 fs.writeFileSync(path.join(out, 'index.html'), html);
 ['sign.html', 'dashboard.html', 'cloud.js', 'pdf-lib.min.js', 'AMSA_771.pdf', 'og-image.png', 'icon-180.png', 'icon-192.png', 'icon-512.png'].forEach(f => fs.copyFileSync(path.join(root, f), path.join(out, f)));
 fs.copyFileSync(path.join(root, 'app', 'manifest.json'), path.join(out, 'manifest.json'));
+fs.copyFileSync(path.join(root, 'app', 'rules.js'), path.join(out, 'rules.js'));
 console.log('Built www/ for the native app');
