@@ -1150,13 +1150,12 @@
       note: 'Deck, or deck and engineering duties, on vessels at least 7.5m long. With a task book the 60 days must be on commercial vessels. Without one the 120 days can be commercial or recreational.' },
     { id: 'master24', group: 'Deck', name: 'Master <24m NC', categories: ['D', 'DE', 'INW', 'C'], withTaskBook: 120, withoutTaskBook: 360, minLength: 7.5, commercial: 'with',
       note: 'Deck, or deck and engineering duties, on vessels at least 7.5m long. Without a task book at least half must be on commercial vessels.' },
-    { id: 'master45', group: 'Deck', name: 'Master <45m NC', categories: ['INW', 'C'], withTaskBook: 180, withoutTaskBook: 360, minLength: 12, commercial: 'always',
-      subCategories: ['INW'], subWithTaskBook: 120, subWithoutTaskBook: 240, subLabel: 'In charge of navigational watch',
-      verify: 'AMSA\'s Master <45m sheet says: at least 180 days qualifying sea service on commercial vessels 12m or longer, including 120 days as person in charge of a navigational watch, with an AMSA task book; or 360 days including 240 days in charge of a navigational watch without one. It does not say what duty the other 60 (or 120) days must be. This app counts days logged as in charge of navigation watch (INW) and coxswain (C) toward the total, and shows the watch days separately. Confirm with AMSA if your remaining days are plain deck work.',
-      note: 'On commercial vessels at least 12m long, while holding Master <24m NC or Mate <80m NC (Mate <80m was phased out on 1 January 2023). Plain deck work (D) is not counted here. Gives command of vessels under 45m in the EEZ, and under 100m and 3000GT in inshore waters. To renew: 120 days in the 5 years before applying, or a final assessment, 60 days in the last 6 months, other approved industry experience, or a task book completed since issue.' },
-    { id: 'master100', group: 'Deck', name: 'Master <100m NC', categories: ['INW', 'C'], withTaskBook: 180, withoutTaskBook: 360, minLength: 24, commercial: 'always',
-      subCategories: ['INW'], subWithTaskBook: 120, subWithoutTaskBook: 240, subLabel: 'In charge of navigational watch',
-      note: 'On commercial vessels at least 24m long. While holding Master <45m (or the phased-out Master <35m): 180 / 360 days including 120 / 240 in charge of the navigational watch, as shown here. While holding Mate <80m or another non-command certificate: 360 / 720 days including 120 / 240 on watch.' },
+    { id: 'master45', group: 'Deck', name: 'Master <45m NC', categories: ['D', 'DE', 'INW', 'C'], withTaskBook: 180, withoutTaskBook: 360, minLength: 12, commercial: 'always',
+      subCategories: ['INW', 'C'], subWithTaskBook: 120, subWithoutTaskBook: 240, subLabel: 'In charge of navigational watch',
+      note: 'Marine Order 505, Schedule 3: at least 180 days (with an AMSA task book) or 360 days (without) of qualifying sea service on commercial vessels 12m or longer, while holding Master <24m NC or Mate <80m NC, including 120 or 240 days as person in charge of a navigational watch. Schedule 4 counts sea service in a deck capacity (tasks related to navigating the vessel), so deck work counts toward the total, and days in command or in charge of the watch count toward both. Only service after you got your Master <24m counts. Gives command of vessels under 45m in the EEZ, and under 100m and 3000GT in inshore waters. To renew: 120 days in the 5 years before applying, or a final assessment, 60 days in the last 6 months, other approved industry experience, or a task book completed since issue.' },
+    { id: 'master100', group: 'Deck', name: 'Master <100m NC', categories: ['D', 'DE', 'INW', 'C'], withTaskBook: 180, withoutTaskBook: 360, minLength: 24, commercial: 'always',
+      subCategories: ['INW', 'C'], subWithTaskBook: 120, subWithoutTaskBook: 120, subLabel: 'Officer of the watch (24m or longer)',
+      note: 'Marine Order 505, Schedule 3, while holding Master <45m NC (or the old Master <35m NC): at least 180 days (with an AMSA task book) or 360 days (without) of qualifying sea service on commercial vessels 24m or longer, including 120 days as officer of the watch on those vessels, as shown here. While holding Mate <80m NC or a non-command seafarer certificate instead, all of it must be as officer of the watch: 360 days with a task book, 720 without.' },
     { id: 'med3', group: 'Engineering', name: 'Marine Engine Driver Grade 3 NC', categories: ['GPH', 'AE/ED', 'AEIC', 'C'], withTaskBook: 20, withoutTaskBook: 60, minPower: 75, commercial: 'always',
       note: 'As a general purpose hand, Coxswain Grade 1 or 2 (Coxswain 3 service does not count), or assisting an engineer, on commercial vessels of at least 75kW. At least half (10 or 30 days) must be on vessels with inboard diesel engines. This app does not track that split, so check it yourself.' },
     { id: 'med2', group: 'Engineering', name: 'Marine Engine Driver Grade 2 NC', categories: ['AE/ED', 'AEIC', 'E/ED', 'EW', 'EIC'], withTaskBook: 180, withoutTaskBook: 360, minPower: 150, inboard: true, commercial: 'always',
@@ -1620,6 +1619,15 @@
       res.cap = Math.floor(reqDays * pct);
       if (res.notUnderway > res.cap) { res.capped = res.notUnderway - res.cap; res.days -= res.capped; }
     }
+    // Tickets with a minimum number of watch days (Master <45m, <100m): the total can't reach the requirement
+    // until the watch days are there too, so "days to go" is the larger of the two shortfalls.
+    res.raw = res.days;
+    if (ticket.subCategories && categories === ticket.categories) {
+      var m = (opts && opts.taskBook) || ticketState.taskBook, req = m === 'with' ? ticket.withTaskBook : ticket.withoutTaskBook, subReq = m === 'with' ? ticket.subWithTaskBook : ticket.subWithoutTaskBook;
+      var sub = qualifying(ticket, ticket.subCategories, opts).days;
+      res.subDays = sub; res.subShort = Math.max(0, subReq - sub);
+      res.days = Math.min(res.days, req - res.subShort);
+    }
     return res;
   }
   function sumFor(ticket, categories) { return qualifying(ticket, categories).days; }
@@ -1648,12 +1656,12 @@
     var complete = logged >= required;
 
     countTo(ticketPct, pct);
-    countTo(ticketLogged, logged);
+    countTo(ticketLogged, isCustom ? logged : (q.raw != null ? q.raw : logged));
     ticketRequired.textContent = required;
     ringBar.style.strokeDasharray = RING_LEN;
     ringBar.style.strokeDashoffset = RING_LEN * (1 - ratio);
     ring.classList.toggle('complete', complete);
-    ticketRemaining.textContent = complete ? 'Requirement met 🎉' : (required - logged) + ' day' + (required - logged === 1 ? '' : 's') + ' to go';
+    ticketRemaining.textContent = complete ? 'Requirement met 🎉' : (q.subShort && q.subShort >= required - (q.raw != null ? q.raw : logged)) ? q.subShort + ' more watch day' + (q.subShort === 1 ? '' : 's') + ' needed' : (required - logged) + ' day' + (required - logged === 1 ? '' : 's') + ' to go';
 
     if (wasComplete === false && complete) { completedThisRender = true; fx('complete'); setTimeout(function () { burstAt(ring); }, 150); }
     wasComplete = complete;

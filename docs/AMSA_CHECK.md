@@ -22,3 +22,11 @@ Every near coastal certificate page on amsa.gov.au was compared with the app's t
 - The exact eyesight numbers (6/6, 6/9, N8, Ishihara) in the deck eyesight note. AMSA's certificate pages link to a separate medical requirements page.
 - Master <45m and <100m: whether the non-watch days must also be watch-in-charge days.
 - Ferry-in-chains endorsements, the Coxswain 3 marina-only path and the MED 3 "half on inboard diesel" rule are described in notes but not tracked.
+
+## Master <45m and <100m, resolved from Marine Order 505 (compilation in force from 1 June 2025, legislation.gov.au F2022L00423)
+- Schedule 4, clause 4.2(1): qualifying sea service is hours spent "performing the tasks appropriate to the kind of certificate". For a deck certificate that is a deck capacity, defined in section 4 as "performing tasks related to the navigation of a vessel". So the remaining days (beyond the watch days) can be deck work; they do not have to be watch days.
+- Clause 4.1: watchkeeping duties are "the duties of a master, chief mate or deck watchkeeper in charge of a navigational watch", so days in command count toward the watch minimum.
+- Master <45m: 180 (task book) or 360 days on commercial vessels 12m or longer, while holding Master <24m or Mate <80m, including 120 or 240 days as person in charge of a navigational watch.
+- Master <100m (holding Master <45m): 180 or 360 days on commercial vessels 24m or longer, including 120 days as officer of the watch in both cases. The app previously required 240 without a task book; corrected to 120.
+- The app now holds a ticket back until both the total and the watch-day minimum are met.
+- Clause 4.2(9): a holder of both a deck and an engineering certificate doing a dual role on a vessel of 750 kW or less may count that service for both, which is what dual-ticket days in the app do.
