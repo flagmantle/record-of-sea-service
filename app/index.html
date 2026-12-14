@@ -1138,28 +1138,29 @@
   var DECK_ROLE = ['D', 'DE'];
   var ENGINE_ROLE = ['AEIC', 'AE/ED', 'E/ED', 'EW', 'EIC'];
   var TICKETS = [
-    { id: 'gph', group: 'General', name: 'General Purpose Hand (GPH) NC', categories: null, withTaskBook: 5, withoutTaskBook: 5, commercial: 'always',
-      note: '5 days of sea service on commercial vessels of any size. No task book reduction applies.' },
-    { id: 'cox3', group: 'Deck', name: 'Coxswain Grade 3 NC', categories: null, withTaskBook: 1, withoutTaskBook: 1, commercial: 'always',
+    { id: 'gph', group: 'General', name: 'General Purpose Hand (GPH) NC', categories: null, withTaskBook: 5, withoutTaskBook: 5, commercial: 'always', nuPct: 0,
+      note: '5 days of sea service on commercial vessels of any size. No task book reduction applies. Days when the vessel was not underway (alongside or not at anchor with an anchor watch) do not count for this ticket.' },
+    { id: 'cox3', group: 'Deck', name: 'Coxswain Grade 3 NC', categories: null, withTaskBook: 1, withoutTaskBook: 1, commercial: 'always', nuPct: 0,
       note: 'If you use a state or territory recreational boat licence, you need 1 day on a commercial vessel plus on-water tasks signed off on AMSA form 1882. If you complete an approved training course instead, there is no sea service day requirement.' },
-    { id: 'cox2', group: 'Deck', name: 'Coxswain Grade 2 NC', categories: null, withTaskBook: 10, withoutTaskBook: 50,
-      note: 'Experience working at sea on commercial or recreational vessels. AMSA does not limit this ticket to particular duties or vessel sizes.' },
-    { id: 'cox1', group: 'Deck', name: 'Coxswain Grade 1 NC', categories: DECK_ROLE, withTaskBook: 30, withoutTaskBook: 150, minLength: 5, commercial: 'with',
-      note: 'Deck, or deck and engineering duties, on vessels at least 5m long. Without a task book the days can be on commercial or recreational vessels.' },
+    { id: 'cox2', group: 'Deck', name: 'Coxswain Grade 2 NC', categories: null, withTaskBook: 10, withoutTaskBook: 50, nuPct: 0,
+      note: 'Sea service on commercial or recreational vessels. AMSA does not limit this ticket to particular duties or vessel sizes. Days when the vessel was not underway do not count for this ticket.' },
+    { id: 'cox1', group: 'Deck', name: 'Coxswain Grade 1 NC', categories: ['D', 'DE', 'INW', 'C'], withTaskBook: 30, withoutTaskBook: 150, minLength: 5, commercial: 'with', nuPct: 0,
+      note: 'Working in a deck capacity (tasks related to navigating the vessel), or in a deck and engineering capacity, on vessels at least 5m long. With a task book the days must be on commercial vessels; without one they can be commercial or recreational. Days when the vessel was not underway do not count for this ticket.' },
     { id: 'inland', group: 'Deck', name: 'Master (Inland Waters) NC', categories: ['D', 'DE', 'INW', 'C'], withTaskBook: 60, withoutTaskBook: 120, minLength: 7.5, commercial: 'with',
       note: 'Deck, or deck and engineering duties, on vessels at least 7.5m long. With a task book the 60 days must be on commercial vessels. Without one the 120 days can be commercial or recreational.' },
-    { id: 'master24', group: 'Deck', name: 'Master <24m NC', categories: ['D', 'DE', 'INW', 'C'], withTaskBook: 120, withoutTaskBook: 360, minLength: 7.5, commercial: 'with',
+    { id: 'master24', group: 'Deck', name: 'Master <24m NC', categories: ['D', 'DE', 'INW', 'C'], withTaskBook: 120, withoutTaskBook: 360, minLength: 7.5, commercial: 'with', nonCommercialMax: 0.5,
       note: 'Deck, or deck and engineering duties, on vessels at least 7.5m long. Without a task book at least half must be on commercial vessels.' },
     { id: 'master45', group: 'Deck', name: 'Master <45m NC', categories: ['D', 'DE', 'INW'], withTaskBook: 180, withoutTaskBook: 360, minLength: 12, commercial: 'always',
-      subCategories: ['INW'], subWithTaskBook: 120, subWithoutTaskBook: 240, subLabel: 'In charge of navigational watch',
+      subCategories: ['INW'], subWithTaskBook: 120, subWithoutTaskBook: 240, subLabel: 'In charge of navigational watch', subPhrase: 'in charge of a navigational watch',
       note: 'Qualifying sea service must be on commercial vessels at least 12m long, while holding Master <24m NC or Mate <80m NC. With an AMSA task book: 180 days, including at least 120 in charge of a navigational watch. Without: 360 days, including at least 240. Other relevant deck duties count toward the total but not toward the watch minimum. Log days as master in command as In charge of navigation watch; supervised navigation, assisting the master or navigation under training does not count as watch. Coxswain duties (vessels under 12m) and general purpose hand days are not counted. All sea service is assessed by AMSA under Marine Order 505, Schedules 3 and 4. To renew: 120 days in the 5 years before applying, or a final assessment, 60 days in the last 6 months, other approved industry experience, or a task book completed since issue.' },
     { id: 'master100', group: 'Deck', name: 'Master <100m NC', categories: ['D', 'DE', 'INW'], withTaskBook: 180, withoutTaskBook: 360, minLength: 24, commercial: 'always',
-      subCategories: ['INW'], subWithTaskBook: 120, subWithoutTaskBook: 120, subLabel: 'Officer of the watch (24m or longer)',
+      subCategories: ['INW'], subWithTaskBook: 120, subWithoutTaskBook: 120, subLabel: 'Officer of the watch (24m or longer)', subPhrase: 'as officer of the watch',
       note: 'While holding Master <45m NC (or the old Master <35m NC): 180 days with an AMSA task book or 360 without, on commercial vessels at least 24m long, including at least 120 days as officer of the watch on those vessels. Other relevant deck duties count toward the total but not the watch minimum. While holding Mate <80m NC or a non-command seafarer certificate instead, all of it must be as officer of the watch: 360 days with a task book, 720 without. All sea service is assessed by AMSA under Marine Order 505, Schedules 3 and 4.' },
     { id: 'med3', group: 'Engineering', name: 'Marine Engine Driver Grade 3 NC', categories: ['GPH', 'AE/ED', 'AEIC', 'C'], withTaskBook: 20, withoutTaskBook: 60, minPower: 75, commercial: 'always',
-      note: 'As a general purpose hand, Coxswain Grade 1 or 2 (Coxswain 3 service does not count), or assisting an engineer, on commercial vessels of at least 75kW. At least half (10 or 30 days) must be on vessels with inboard diesel engines. This app does not track that split, so check it yourself.' },
-    { id: 'med2', group: 'Engineering', name: 'Marine Engine Driver Grade 2 NC', categories: ['AE/ED', 'AEIC', 'E/ED', 'EW', 'EIC'], withTaskBook: 180, withoutTaskBook: 360, minPower: 150, inboard: true, commercial: 'always',
-      note: 'As an engineer or assisting an engineer, on commercial vessels with inboard engines of at least 150kW. With a workshop skill equivalent qualification it is 90 / 180 days, and you include a copy of that qualification.' },
+      subCategories: ['GPH', 'AE/ED', 'AEIC', 'C'], subInboard: true, subWithTaskBook: 10, subWithoutTaskBook: 30, subLabel: 'On vessels with inboard diesel engines', subPhrase: 'on vessels with inboard diesel engines',
+      note: 'As a general purpose hand, Coxswain Grade 1 or 2, or assisting a marine engine driver, chief engineer or second engineer, on commercial vessels of at least 75kW. At least 10 days (with a task book) or 30 (without) must be on vessels with inboard diesel engines, shown separately. Log Coxswain Grade 3 days as general purpose hand only if that is the work you did.' },
+    { id: 'med2', group: 'Engineering', name: 'Marine Engine Driver Grade 2 NC', categories: ['GPH', 'AE/ED', 'AEIC', 'E/ED', 'EW', 'EIC'], withTaskBook: 180, withoutTaskBook: 360, minPower: 150, inboard: true, commercial: 'always',
+      note: 'As a general purpose hand, an engineer or marine engine driver, or assisting a marine engine driver, chief engineer or second engineer, on commercial vessels with inboard diesel engines of at least 150kW. With a workshop skills equivalent qualification it is 90 / 180 days, and you include a copy of that qualification.' },
     { id: 'med1', group: 'Engineering', name: 'Marine Engine Driver Grade 1 NC', categories: ENGINE_ROLE, withTaskBook: 120, withoutTaskBook: 240, minPower: 375, inboard: true, commercial: 'always',
       note: 'As an engineer or assisting an engineer, on commercial vessels with inboard engines of at least 375kW, while holding Marine Engine Driver Grade 2 (120 / 240 days) or a workshop skill equivalent qualification (90 / 180 days). Include a copy of that certificate or qualification.' },
     { id: 'eng3', group: 'Engineering', name: 'Engineer Class 3 NC', categories: ENGINE_ROLE, withTaskBook: 180, withoutTaskBook: 360, minPower: 400, inboard: true, commercial: 'always',
@@ -1607,24 +1608,34 @@
       if (ticket.minLength && len !== null && len < ticket.minLength) return;
       if (ticket.minPower && pow !== null && pow < ticket.minPower) return;
       if (ticket.inboard && e.propulsion && e.propulsion !== 'I') return;
+      if (ticket.inboardStrict && e.propulsion !== 'I') return;
       var needCommercial = ticket.commercial === 'always' || (ticket.commercial === 'with' && ((opts && opts.taskBook) || ticketState.taskBook) === 'with');
       if (needCommercial && e.operationType && e.operationType !== 'C') return;
       res.days += d; if (e.modeOfOperation === 'NUD' || e.modeOfOperation === 'NUE') res.notUnderway += d;
+      if (e.operationType && e.operationType !== 'C') res.nonCommercial = (res.nonCommercial || 0) + d;
       if ((ticket.minLength && len === null) || (ticket.minPower && pow === null)) res.unverified += d;
     });
     // AMSA: sea service while the vessel is not underway counts up to 15% of the days a deck certificate needs, and 33% for an engineering certificate.
-    var pct = ticket.group === 'Deck' ? 0.15 : ticket.group === 'Engineering' ? 0.33 : 0;
-    if (pct && res.notUnderway) {
+    // MO 505 Sch 4, 4.2(6)-(7): not-underway service counts up to 15% for deck certificates and 33% for engineering
+    // certificates. GPH and Coxswain are 'dual certificates' and get no allowance (ticket.nuPct = 0).
+    var pct = ticket.nuPct != null ? ticket.nuPct : ticket.group === 'Deck' ? 0.15 : ticket.group === 'Engineering' ? 0.33 : 0;
+    if (res.notUnderway && pct === 0 && ticket.nuPct === 0) { res.cap = 0; res.capped = res.notUnderway; res.days -= res.capped; }
+    else if (pct && res.notUnderway) {
       var tbMode = (opts && opts.taskBook) || ticketState.taskBook, reqDays = tbMode === 'with' ? ticket.withTaskBook : ticket.withoutTaskBook;
       res.cap = Math.floor(reqDays * pct);
       if (res.notUnderway > res.cap) { res.capped = res.notUnderway - res.cap; res.days -= res.capped; }
     }
     // Tickets with a minimum number of watch days (Master <45m, <100m): the total can't reach the requirement
     // until the watch days are there too, so "days to go" is the larger of the two shortfalls.
+    // Master <24m without a task book: at least half the days must be on commercial vessels.
+    if (ticket.nonCommercialMax && res.nonCommercial) {
+      var m0 = (opts && opts.taskBook) || ticketState.taskBook, req0 = m0 === 'with' ? ticket.withTaskBook : ticket.withoutTaskBook, ncCap = Math.floor(req0 * ticket.nonCommercialMax);
+      if (res.nonCommercial > ncCap) { res.ncCapped = res.nonCommercial - ncCap; res.days -= res.ncCapped; }
+    }
     res.raw = res.days;
     if (ticket.subCategories && categories === ticket.categories) {
       var m = (opts && opts.taskBook) || ticketState.taskBook, req = m === 'with' ? ticket.withTaskBook : ticket.withoutTaskBook, subReq = m === 'with' ? ticket.subWithTaskBook : ticket.subWithoutTaskBook;
-      var sub = qualifying(ticket, ticket.subCategories, opts).days;
+      var sub = qualifying(ticket.subInboard ? Object.assign({}, ticket, { inboard: true, inboardStrict: true }) : ticket, ticket.subCategories, opts).days;
       res.subDays = sub; res.subShort = Math.max(0, subReq - sub);
       res.days = Math.min(res.days, req - res.subShort);
     }
@@ -1661,14 +1672,14 @@
     ringBar.style.strokeDasharray = RING_LEN;
     ringBar.style.strokeDashoffset = RING_LEN * (1 - ratio);
     ring.classList.toggle('complete', complete);
-    ticketRemaining.textContent = complete ? 'Requirement met 🎉' : (q.subShort && q.subShort >= required - (q.raw != null ? q.raw : logged)) ? q.subShort + ' more watch day' + (q.subShort === 1 ? '' : 's') + ' needed' : (required - logged) + ' day' + (required - logged === 1 ? '' : 's') + ' to go';
+    ticketRemaining.textContent = complete ? 'Requirement met 🎉' : (q.subShort && q.subShort >= required - (q.raw != null ? q.raw : logged)) ? q.subShort + ' more day' + (q.subShort === 1 ? '' : 's') + ' ' + (ticket.subPhrase || 'of the required kind') + ' needed' : (required - logged) + ' day' + (required - logged === 1 ? '' : 's') + ' to go';
 
     if (wasComplete === false && complete) { completedThisRender = true; fx('complete'); setTimeout(function () { burstAt(ring); }, 150); }
     wasComplete = complete;
 
     if (!isCustom && ticket.subCategories) {
       var subRequired = ticketState.taskBook === 'with' ? ticket.subWithTaskBook : ticket.subWithoutTaskBook;
-      var subLogged = sumFor(ticket, ticket.subCategories);
+      var subLogged = q.subDays != null ? q.subDays : sumFor(ticket, ticket.subCategories);
       ticketSubProgress.style.display = '';
       ticketSubDaysLabel.textContent = subLogged + ' / ' + subRequired + ' days';
       ticketSubProgressFill.style.width = Math.min(100, Math.round((subLogged / subRequired) * 100)) + '%';
