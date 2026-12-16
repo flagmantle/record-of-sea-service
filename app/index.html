@@ -640,6 +640,7 @@
   .hero-value { letter-spacing: -0.015em !important; }
   h1, .onb h2 { letter-spacing: -0.02em !important; }
   .ring-pct, .ring-days, .entry-days b { letter-spacing: -0.01em !important; }
+  .bd-sub { margin: 8px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); font-weight: 500; }
 </style>
 </head>
 <body>
@@ -1805,7 +1806,7 @@
     var complete = isCustom ? logged >= required : res.met;
 
     countTo(ticketPct, pct);
-    countTo(ticketLogged, Math.floor(isCustom ? logged : res.qualifying));
+    countTo(ticketLogged, Math.floor(isCustom ? logged : res.effective));
     ticketRequired.textContent = required;
     ringBar.style.strokeDasharray = RING_LEN;
     ringBar.style.strokeDashoffset = RING_LEN * (1 - ratio);
@@ -1856,7 +1857,12 @@
       if (res.reasons['over the not-underway or non-commercial limit']) no.cap = { text: plainReason('over the not-underway', pw0).text, days: res.reasons['over the not-underway or non-commercial limit'], ids: [] };
       if (prereqFix(ticket, ticketState.taskBook)) delete wait.prereq;   // the yellow button above covers it
       var row = function (g, fixable) { return '<li><span>' + escapeHtml(g.text) + ' <em>' + R.fmtDays(g.days) + ' d</em></span>' + ((fixable || g.fix) && !g.noFix && g.ids.length ? '<button type="button" class="bd-fix" data-open="' + escapeHtml(g.ids[0]) + '">Fix</button>' : '') + '</li>'; };
-      bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.qualifying) + '</b> days counted</div>';
+      var over = res.qualifying - res.effective;
+      if (over >= 1 && res.met) bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.effective) + '</b> days count<p class="bd-sub">You have ' + R.fmtDays(res.qualifying) + ' eligible days, more than the ' + required + ' needed.</p></div>';
+      else if (over >= 1 && res.subRequired) {
+        var otherCap = Math.max(0, required - res.subRequired);
+        bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.effective) + '</b> days count so far<p class="bd-sub">You have ' + R.fmtDays(res.qualifying) + ' eligible days, but at least ' + res.subRequired + ' must be ' + escapeHtml(ticket.subPhrase || 'of the required type') + '. Only ' + otherCap + ' of your other days can be used, so the extra ' + R.fmtDays(over) + ' won\u2019t move your progress. What you need now is ' + R.fmtDays(res.subShort) + ' more days ' + escapeHtml(ticket.subPhrase || '') + '.</p></div>';
+      } else bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.effective) + '</b> days count so far</div>';
       var wk = Object.keys(wait), nk = Object.keys(no);
       if (wk.length) bh += '<div class="bd-row wait"><b>' + R.fmtDays(wk.reduce(function (n, k) { return n + wait[k].days; }, 0)) + '</b> days need a detail from you<ul>' + wk.map(function (k) { return row(wait[k], true); }).join('') + '</ul></div>';
       if (nk.length) bh += '<div class="bd-row no"><b>' + R.fmtDays(nk.reduce(function (n, k) { return n + no[k].days; }, 0)) + '</b> days don’t count for this ticket<ul>' + nk.map(function (k) { return row(no[k], false); }).join('') + '</ul></div>';
