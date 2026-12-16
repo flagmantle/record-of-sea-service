@@ -139,7 +139,7 @@
   .main-tabs button[data-tab="tickets"] { color: rgba(91,224,127,0.75); } .main-tabs button[data-tab="tickets"].active { color: #5BE07F; }
   .tab-badge { min-width: 19px; height: 19px; padding: 0 6px; border-radius: 999px; background: #30D158; color: #0b2a14; font-size: 12px; font-weight: 800; display: none; align-items: center; justify-content: center; }
   .tab-badge.show { display: inline-flex; }
-  .more-card { background: var(--card); border-radius: 18px; padding: 12px 14px 4px; margin: 14px 0 90px; }
+  .more-card { background: var(--card); border-radius: 18px; padding: 12px 14px 4px; margin: 14px 0 16px; }
   .more-title { font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3, #8a8a92); margin: 0 0 4px; }
   .more-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; border: none; background: transparent; color: var(--ink); padding: 11px 0; cursor: pointer; font-family: inherit; }
   .more-row + .more-row { border-top: 1px solid var(--line, rgba(255,255,255,0.07)); }
@@ -641,6 +641,7 @@
   h1, .onb h2 { letter-spacing: -0.02em !important; }
   .ring-pct, .ring-days, .entry-days b { letter-spacing: -0.01em !important; }
   .bd-sub { margin: 8px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); font-weight: 500; }
+  #tabService { padding-bottom: 74px; }
 </style>
 </head>
 <body>
@@ -689,9 +690,9 @@
   <div id="tabService">
     <div id="dashChip"></div>
     <div id="expCard"></div>
-    <div id="bossCard"></div>
     <div id="entriesSection"></div>
     <div id="moreEvidence"></div>
+    <div id="bossCard"></div>
   </div>
 
   <div id="tabTickets" style="display:none;">
@@ -1199,6 +1200,14 @@
     return o;
   }).concat([{ id: 'custom', group: 'Other', name: 'Custom / other ticket', categories: null, custom: true,
       note: 'Tracks your total logged days against a day count you set yourself.' }]);
+  // Display only: the usual order within each line. Used to keep "Ready to apply" free of tickets below one you
+  // already hold. It is NOT a claim that the higher certificate covers the lower one (that is COVERS below).
+  var RANKS = [['cox3', 'cox2', 'cox1', 'master24', 'master45', 'master100'], ['med3', 'med2', 'med1', 'eng3']];
+  function belowHeld(id) {
+    for (var i = 0; i < RANKS.length; i++) { var r = RANKS[i], k = r.indexOf(id); if (k === -1) continue;
+      for (var j = k + 1; j < r.length; j++) if (heldIds.indexOf(r[j]) !== -1) return true; }
+    return false;
+  }
   var COVERS = {
     cox2: ['cox3'],
     cox1: ['cox2', 'cox3', 'gph'],
@@ -1953,7 +1962,7 @@
       var required = ticketState.taskBook === 'with' ? t.withTaskBook : t.withoutTaskBook, q = qualifying(t, t.categories);
       return { t: t, id: t.id, name: t.name, required: required, logged: q.days, catDays: q.catDays, ratio: Math.min(1, q.days / required) };
     });
-    var ready = states.filter(function (x) { return x.logged >= x.required; }).sort(function (a, b) { return b.required - a.required; });
+    var ready = states.filter(function (x) { return x.logged >= x.required && !belowHeld(x.id); }).sort(function (a, b) { return b.required - a.required; });
     var bdg = $('ticketsBadge'); if (bdg) { bdg.textContent = ready.length; bdg.classList.toggle('show', ready.length > 0); }
     var prog = states.filter(function (x) { return x.logged > 0 && x.logged < x.required; }).sort(function (a, b) { return b.ratio - a.ratio; });
     var none = states.filter(function (x) { return x.logged === 0; });
@@ -2057,7 +2066,7 @@
       var act = (!e.supSig && pendingSigned[e.id]) ? '<span class="stat ok">' + escapeHtml(((pendingSigned[e.id].signed || {}).sn) || first) + ' signed this</span><button type="button" class="act primary" style="width:auto;background:var(--green,#30D158);color:#0b2a14;" data-review="' + escapeHtml(e.id) + '">Review</button>'
         : e.supSig ? '<span class="stat ok">\u2713 Signed' + (e.supName ? ' by ' + escapeHtml(e.supName) : '') + '</span><button type="button" class="act ghost" data-pdf="' + escapeHtml(e.id) + '">Form 771</button>'
         : e.sentAt ? '<span class="stat">Waiting for ' + escapeHtml(first) + ' \u00B7 sent ' + ago + '</span><button type="button" class="act ghost" data-send="' + escapeHtml(e.id) + '">Resend</button>'
-        : '<button type="button" class="act primary" data-send="' + escapeHtml(e.id) + '">Send to supervisor to sign</button>';
+        : '<span class="stat">Not signed yet</span><button type="button" class="act ghost" data-send="' + escapeHtml(e.id) + '">Send to sign</button>';
       listHtml += '<div class="swipe' + (e.id === lastAddedId ? ' new' : '') + (stagger ? ' stagger' : '') + '" style="--i:' + (si++) + '" data-id="' + escapeHtml(e.id) + '">' +
         '<div class="swipe-action" role="button" aria-label="Delete entry">' + TRASH_SVG + 'Delete</div>' +
         '<div class="entry-card"><div class="entry-top" data-open="' + escapeHtml(e.id) + '">' +
@@ -3279,9 +3288,15 @@
   function goalLabel(t) { return t.withTaskBook === t.withoutTaskBook ? (t.withTaskBook === 1 ? '1 day of sea service' : t.withTaskBook + ' days of sea service') : t.withTaskBook + ' days with a task book, ' + t.withoutTaskBook + ' without'; }
   function goalReq(t) { return goalMode(t) === 'with' ? t.withTaskBook : t.withoutTaskBook; }
   function goalAvailable(t) { return !t.custom && !t.qualOnly && heldIds.indexOf(t.id) === -1; }
+  function homeGoals() {
+    var gs = activeGoals(); if (gs.length) return gs;
+    var chose = false; try { chose = !!localStorage.getItem(TICKET_STORAGE_KEY); } catch (e) {}
+    var t = chose && TICKETS.filter(function (x) { return x.id === ticketState.ticketId; })[0];
+    return t && goalAvailable(t) ? [t] : [];
+  }
   function activeGoals() { return goalIds.map(function (id) { return TICKETS.filter(function (t) { return t.id === id; })[0]; }).filter(function (t) { return t && goalAvailable(t); }); }
   function renderGoals() {
-    var box = $('goalStrip'), gs = activeGoals();
+    var box = $('goalStrip'), gs = homeGoals();
     if (!gs.length) { box.innerHTML = '<button type="button" class="goal-empty" data-goal-edit="1">+ Choose the tickets you are working towards</button>'; return; }
     var h = '<div class="goal-card"><div class="goal-head"><span>Working towards</span><button type="button" class="goal-edit" data-goal-edit="1">Edit</button></div>';
     gs.forEach(function (t) {
@@ -3308,7 +3323,8 @@
     });
     goalsBody.innerHTML = h;
   }
-  function openGoals() { renderGoalPicker(); goalsBody.scrollTop = 0; document.body.style.overflow = 'hidden'; goalsOverlay.classList.add('open'); fx('open'); }
+  function openGoals() {
+    if (!activeGoals().length) { var hg = homeGoals(); if (hg.length) { goalIds = hg.map(function (t) { return t.id; }); saveGoals(); } } renderGoalPicker(); goalsBody.scrollTop = 0; document.body.style.overflow = 'hidden'; goalsOverlay.classList.add('open'); fx('open'); }
   function closeGoals() { goalsOverlay.classList.remove('open'); goalsSheet.style.transform = ''; document.body.style.overflow = ''; renderMain(); }
   $('closeGoalsBtn').addEventListener('click', closeGoals); $('goalsDoneBtn').addEventListener('click', closeGoals);
   goalsOverlay.addEventListener('click', function (e) { if (e.target === goalsOverlay) closeGoals(); });
@@ -3528,7 +3544,7 @@
     var box = $('bossCard'); if (!box) return;
     var dismissed = false; try { dismissed = localStorage.getItem(BOSS_KEY) === '1'; } catch (e) {}
     var inCompany = cloudCompanies && cloudCompanies.length;
-    if (dismissed || inCompany || !entries.length || NATIVE === 'never') { box.innerHTML = ''; return; }
+    if (dismissed || inCompany || entries.length < 3 || NATIVE === 'never') { box.innerHTML = ''; return; }
     box.innerHTML = '<div class="boss-card"><button type="button" class="boss-x" id="bossX" aria-label="Dismiss">\u00d7</button><b>Does your company track tickets?</b><p>Show your boss the crew dashboard: everyone\u2019s progress toward their next ticket, and who is waiting on a signature. Free 90-day pilot.</p><button type="button" class="boss-go" id="bossGo">Send to my boss</button></div>';
   }
   $('bossCard').addEventListener('click', function (ev) {
@@ -3552,7 +3568,7 @@
     return n ? g + ', ' + n : 'Sea Service';
   }
   function nextMilestone() {
-    var gs = activeGoals().map(function (t) { var mode = goalMode(t); return { t: t, req: goalReq(t), lg: qualifying(t, t.categories, { taskBook: mode }).days }; });
+    var gs = homeGoals().map(function (t) { var mode = goalMode(t); return { t: t, req: goalReq(t), lg: qualifying(t, t.categories, { taskBook: mode }).days }; });
     var open = gs.filter(function (x) { return x.lg < x.req; });
     if (!open.length && gs.length) return { allDone: true };
     if (!open.length) { open = TICKETS.filter(goalAvailable).map(function (t) { return { t: t, req: goalReq(t), lg: qualifying(t, t.categories).days }; }).filter(function (x) { return x.lg > 0 && x.lg < x.req; }); }
