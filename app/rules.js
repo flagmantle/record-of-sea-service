@@ -6,10 +6,10 @@
   'use strict';
 
   var RULESET = {
-    version: '2026.12.14-2',
+    version: '2026.12.16-1',
     instrument: 'Marine Order 505 (Certificates of competency — national law) 2022 (F2022L00423)',
     compilation: 'F2025C00646, compilation No. 2, in force from 1 June 2025, no unincorporated amendments',
-    verified: '2026-12-14'
+    verified: '2026-12-16'
   };
 
   // ---- Vocabulary ----
@@ -156,11 +156,12 @@
   }
   function ageOn(dob, iso) { var b = new Date(dob + 'T00:00:00'), x = new Date(iso + 'T00:00:00'); var a = x.getFullYear() - b.getFullYear(); var m = x.getMonth() - b.getMonth(); if (m < 0 || (m === 0 && x.getDate() < b.getDate())) a--; return a; }
   function heldOn(quals, ids, iso) {
-    // returns 'yes' (held on that date), 'no' (held later or never), 'unknown' (held, no date) for any of ids
+    // returns 'yes' (held on that date), 'no' (held later or never), 'unknown' (held, no date),
+    // or 'assumed' (held, no date, and the user chose "Not sure" so days count as an estimate)
     var best = 'no';
     for (var i = 0; i < ids.length; i++) {
       var q = quals && quals[ids[i]]; if (!q || !q.held) continue;
-      if (!q.date) { if (best === 'no') best = 'unknown'; continue; }
+      if (!q.date) { if (q.assume) best = 'assumed'; else if (best === 'no') best = 'unknown'; continue; }
       if (iso && dayMs(q.date) <= dayMs(iso)) return 'yes';
     }
     return best;
@@ -228,6 +229,7 @@
       if (!e.start) return out('p', 'no dates to check ' + p.prereqLabel + ' was held');
       var h1 = heldOn(ctx.quals, p.prereq, e.start), h2 = heldOn(ctx.quals, p.prereq, e.end || e.start);
       if (h1 === 'unknown' || h2 === 'unknown') return out('p', 'add the date you got ' + p.prereqLabel);
+      if (h1 === 'assumed' || h2 === 'assumed') r.assumed = true;
       if (h2 === 'no') return out('x', 'before you held ' + p.prereqLabel);
       if (h1 === 'no') return out('p', 'entry spans the date you got ' + p.prereqLabel);
     }
@@ -277,7 +279,7 @@
     if (p.req[mode] == null) mode = mode === 'with' ? 'without' : 'with';
     var req = required(p, mode), subReq = p.sub ? p.sub.req[mode] : 0;
     var res = { ticket: t.id, pathway: p.id, mode: mode, required: req, subRequired: subReq, zero: !!p.zero,
-      qualifying: 0, pending: 0, excluded: 0, sub: { qualifying: 0, pending: 0 }, reasons: {}, entries: {}, met: false, needed: 0, effective: 0 };
+      qualifying: 0, pending: 0, excluded: 0, assumed: 0, sub: { qualifying: 0, pending: 0 }, reasons: {}, entries: {}, met: false, needed: 0, effective: 0 };
     if (p.zero) { res.met = true; return res; }
     var ctx = { quals: opts.quals || {}, dob: opts.dob || '' };
     var list = (entries || []).filter(function (e) { return e && (!opts.verifiedOnly || e.supSig); });
@@ -314,11 +316,13 @@
       var c = row.c;
       res.pending += c.p; res.excluded += c.x;
       if (c.p || c.x) c.why.forEach(function (w) { res.reasons[w] = (res.reasons[w] || 0) + (c.p || c.x); });
+      if (c.q > 0 && c.assumed) res.assumed += c.q;
       if (c.q > 0) { all.push({ days: c.q, nu: c.nu, nonComm: c.nonComm }); if (c.sub) subRows.push({ days: c.q, nu: c.nu, nonComm: c.nonComm }); }
       if (c.subP && c.q > 0) res.sub.pending += c.q;
     });
     var A = allocate(all, nuCap, ncCap);
     res.qualifying = A.total;
+    res.assumed = Math.min(res.assumed, res.qualifying);   // days counted only because the prerequisite date is 'not sure'
     if (A.dropped > 0) { res.excluded += A.dropped; res.reasons['over the not-underway or non-commercial limit'] = (res.reasons['over the not-underway or non-commercial limit'] || 0) + A.dropped; }
     if (p.sub) res.sub.qualifying = allocate(subRows, nuCap, ncCap).total;
     var short = Math.max(0, req - res.qualifying), subShort = p.sub ? Math.max(0, subReq - res.sub.qualifying) : 0;

@@ -37,6 +37,11 @@ check('Master 45m: prerequisite held with no date is pending', [r.qualifying, r.
 r = ev([base({ category: 'INW', days: 10 })], 'master45', { quals: {} });
 check('Master 45m: prerequisite not held is excluded', [r.qualifying, r.excluded], [0, 10]);
 
+r = ev([base({ category: 'INW', days: 50 })], 'master45', { quals: { master24: { held: true, date: '', assume: true } } });
+check('Master 45m: "Not sure" of prerequisite date counts days as an estimate (flagged)', [r.qualifying, r.assumed, r.pending], [50, 50, 0]);
+r = ev([base({ category: 'INW', days: 50 })], 'master45', { quals: { master24: { held: true, date: '2020-01-01', assume: true } } });
+check('Master 45m: a real date overrides "Not sure" (no estimate flag)', [r.qualifying, r.assumed], [50, 0]);
+
 // ---- Master <24m ----
 r = ev([base({ days: 300, operationType: 'R', modeOfOperation: 'NUD' }), base({ days: 60 })], 'master24');
 check('Master 24m (no task book): 300 recreational refit + 60 commercial underway = 114', r1(r.qualifying), 114);

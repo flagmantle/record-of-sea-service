@@ -2,11 +2,11 @@
 
 | | |
 |---|---|
-| Ruleset version | 2026.12.14-2 |
+| Ruleset version | 2026.12.16-1 |
 | Instrument | Marine Order 505 (Certificates of competency — national law) 2022 (F2022L00423) |
 | Compilation | F2025C00646, compilation No. 2, in force from 1 June 2025, no unincorporated amendments |
-| Sources checked | 2026-12-14 (legislation.gov.au, latest version page) |
-| Generated | 2026-12-14T00:38:45.873Z from `app/rules.js` |
+| Sources checked | 2026-12-16 (legislation.gov.au, latest version page) |
+| Generated | 2026-12-16T07:41:54.796Z from `app/rules.js` |
 
 This file is generated from the production code. It is an estimate of sea service only, not AMSA approval and not a decision on certificate eligibility.
 
@@ -21,7 +21,7 @@ Each entry is put in one bucket for each ticket: **qualifying**, **pending** (ca
 5. **Vessel length / power:** missing or invalid (non-numeric, zero or less, length over 400 m, power over 200,000 kW) = pending; below the minimum = excluded.
 6. **Inboard diesel** (MED 2, MED 1, Engineer Class 3): propulsion or fuel missing = pending; not inboard or not diesel = excluded.
 7. **Mode of operation (Sch 4, 4.2(6)-(7)):** underway, at anchor with an anchor watch, or freeing from aground = operational. Otherwise it counts only under the allowance: 15% of required days for deck certificates (deck or refit work), 33% for engineering certificates (engine or refit work), none for GPH / Coxswain / Sailing Master ("dual certificates"). Engine-work-alongside for a deck ticket, or deck-work-alongside for an engineering ticket = pending. Navigational watch must be underway or freeing from aground.
-8. **Prerequisite held during service:** for pathways that require it, service before the issue date is excluded; an entry spanning the date, a held qualification without a date, or an entry without dates = pending.
+8. **Prerequisite held during service:** for pathways that require it, service before the issue date is excluded; an entry spanning the date, a held qualification without a date, or an entry without dates = pending. If the user marks the issue date as "Not sure", those days count but are reported separately as an estimate (`assumed`) and labelled as such in the app until a date is entered.
 9. **Dual role (Sch 4, 4.2(8)-(9)):** days linked between two entries are counted once within a ticket. Credit across a deck and an engineering ticket at the same time needs a vessel of 750 kW or less and a dual certificate, or a deck and an engineering certificate, held at the time; otherwise those days are pending.
 10. **Caps applied together:** qualifying days are allocated under the not-underway allowance and the Master <24m non-commercial limit (half of 360) at the same time, so overlapping days are not subtracted twice.
 11. **Minimums:** a pathway with an "of which" minimum (watch days, OOW days, inboard diesel days) is met only when both the total and the minimum are met. Days still needed = the larger shortfall.
@@ -298,7 +298,7 @@ Class: eng. Not-underway allowance: 33% of required days.
 
 ## 5. Regression tests (run against app/rules.js at export time)
 
-49 of 49 passed.
+51 of 51 passed.
 
 | Result | Test |
 |---|---|
@@ -311,6 +311,8 @@ Class: eng. Not-underway allowance: 33% of required days.
 | PASS | Master 45m: entry spanning the prerequisite date is pending |
 | PASS | Master 45m: prerequisite held with no date is pending |
 | PASS | Master 45m: prerequisite not held is excluded |
+| PASS | Master 45m: "Not sure" of prerequisite date counts days as an estimate (flagged) |
+| PASS | Master 45m: a real date overrides "Not sure" (no estimate flag) |
 | PASS | Master 24m (no task book): 300 recreational refit + 60 commercial underway = 114 |
 | PASS | Master 24m: missing commercial status is pending |
 | PASS | Master 24m: service at age 15 excluded |
@@ -381,10 +383,10 @@ Class: eng. Not-underway allowance: 33% of required days.
   'use strict';
 
   var RULESET = {
-    version: '2026.12.14-2',
+    version: '2026.12.16-1',
     instrument: 'Marine Order 505 (Certificates of competency — national law) 2022 (F2022L00423)',
     compilation: 'F2025C00646, compilation No. 2, in force from 1 June 2025, no unincorporated amendments',
-    verified: '2026-12-14'
+    verified: '2026-12-16'
   };
 
   // ---- Vocabulary ----
@@ -531,11 +533,12 @@ Class: eng. Not-underway allowance: 33% of required days.
   }
   function ageOn(dob, iso) { var b = new Date(dob + 'T00:00:00'), x = new Date(iso + 'T00:00:00'); var a = x.getFullYear() - b.getFullYear(); var m = x.getMonth() - b.getMonth(); if (m < 0 || (m === 0 && x.getDate() < b.getDate())) a--; return a; }
   function heldOn(quals, ids, iso) {
-    // returns 'yes' (held on that date), 'no' (held later or never), 'unknown' (held, no date) for any of ids
+    // returns 'yes' (held on that date), 'no' (held later or never), 'unknown' (held, no date),
+    // or 'assumed' (held, no date, and the user chose "Not sure" so days count as an estimate)
     var best = 'no';
     for (var i = 0; i < ids.length; i++) {
       var q = quals && quals[ids[i]]; if (!q || !q.held) continue;
-      if (!q.date) { if (best === 'no') best = 'unknown'; continue; }
+      if (!q.date) { if (q.assume) best = 'assumed'; else if (best === 'no') best = 'unknown'; continue; }
       if (iso && dayMs(q.date) <= dayMs(iso)) return 'yes';
     }
     return best;
@@ -603,6 +606,7 @@ Class: eng. Not-underway allowance: 33% of required days.
       if (!e.start) return out('p', 'no dates to check ' + p.prereqLabel + ' was held');
       var h1 = heldOn(ctx.quals, p.prereq, e.start), h2 = heldOn(ctx.quals, p.prereq, e.end || e.start);
       if (h1 === 'unknown' || h2 === 'unknown') return out('p', 'add the date you got ' + p.prereqLabel);
+      if (h1 === 'assumed' || h2 === 'assumed') r.assumed = true;
       if (h2 === 'no') return out('x', 'before you held ' + p.prereqLabel);
       if (h1 === 'no') return out('p', 'entry spans the date you got ' + p.prereqLabel);
     }
@@ -652,7 +656,7 @@ Class: eng. Not-underway allowance: 33% of required days.
     if (p.req[mode] == null) mode = mode === 'with' ? 'without' : 'with';
     var req = required(p, mode), subReq = p.sub ? p.sub.req[mode] : 0;
     var res = { ticket: t.id, pathway: p.id, mode: mode, required: req, subRequired: subReq, zero: !!p.zero,
-      qualifying: 0, pending: 0, excluded: 0, sub: { qualifying: 0, pending: 0 }, reasons: {}, entries: {}, met: false, needed: 0, effective: 0 };
+      qualifying: 0, pending: 0, excluded: 0, assumed: 0, sub: { qualifying: 0, pending: 0 }, reasons: {}, entries: {}, met: false, needed: 0, effective: 0 };
     if (p.zero) { res.met = true; return res; }
     var ctx = { quals: opts.quals || {}, dob: opts.dob || '' };
     var list = (entries || []).filter(function (e) { return e && (!opts.verifiedOnly || e.supSig); });
@@ -689,11 +693,13 @@ Class: eng. Not-underway allowance: 33% of required days.
       var c = row.c;
       res.pending += c.p; res.excluded += c.x;
       if (c.p || c.x) c.why.forEach(function (w) { res.reasons[w] = (res.reasons[w] || 0) + (c.p || c.x); });
+      if (c.q > 0 && c.assumed) res.assumed += c.q;
       if (c.q > 0) { all.push({ days: c.q, nu: c.nu, nonComm: c.nonComm }); if (c.sub) subRows.push({ days: c.q, nu: c.nu, nonComm: c.nonComm }); }
       if (c.subP && c.q > 0) res.sub.pending += c.q;
     });
     var A = allocate(all, nuCap, ncCap);
     res.qualifying = A.total;
+    res.assumed = Math.min(res.assumed, res.qualifying);   // days counted only because the prerequisite date is 'not sure'
     if (A.dropped > 0) { res.excluded += A.dropped; res.reasons['over the not-underway or non-commercial limit'] = (res.reasons['over the not-underway or non-commercial limit'] || 0) + A.dropped; }
     if (p.sub) res.sub.qualifying = allocate(subRows, nuCap, ncCap).total;
     var short = Math.max(0, req - res.qualifying), subShort = p.sub ? Math.max(0, subReq - res.sub.qualifying) : 0;
