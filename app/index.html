@@ -644,6 +644,50 @@
   #tabService { padding-bottom: 74px; }
   .sub-conds { margin: -2px 0 10px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
   #ticketSubDaysLabel { white-space: nowrap; padding-left: 10px; }
+  /* ---- Ticket card, refined ---- */
+  #ticketCard { padding: 22px 20px 20px; }
+  #ticketCard > .section-heading { font-size: 11.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 12px 2px; }
+  #ticketCard .ring-row { padding: 8px 0 4px; }
+  #ticketCard .ring-days { font-size: 30px; font-weight: 750; }
+  #ticketCard .ring-days > span:last-child { font-size: 15px; }
+  #ticketCard .ring-sub { font-size: 13.5px; line-height: 1.4; margin-top: 6px; color: var(--ink-2); }
+  #ticketCard .sub-progress { margin-top: 18px; padding: 16px 0 0; border-top: 1px solid var(--line); }
+  #ticketCard .sub-progress .bar-label { font-size: 14px; font-weight: 650; margin-bottom: 10px; gap: 12px; }
+  #ticketCard .sub-progress .bar-track { height: 6px; }
+  #ticketCard .sub-conds { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-3); }
+  /* counts: one grouped list with status dots instead of three coloured boxes */
+  #ticketCard .breakdown { margin: 18px 0 0; gap: 0; background: var(--card-2); border-radius: 16px; overflow: hidden; }
+  #ticketCard .bd-row { background: transparent; border-radius: 0; padding: 14px 16px; font-size: 14.5px; font-weight: 500; position: relative; padding-left: 34px; }
+  #ticketCard .bd-row + .bd-row { border-top: 1px solid var(--line); }
+  #ticketCard .bd-row::before { content: ""; position: absolute; left: 16px; top: 21px; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); }
+  #ticketCard .bd-row.ok::before { background: var(--good, #30D158); }
+  #ticketCard .bd-row.wait::before { background: #FFD60A; }
+  [data-theme="light"] #ticketCard .bd-row.wait::before { background: #D9A400; }
+  #ticketCard .bd-row b, #ticketCard .bd-row.ok b, #ticketCard .bd-row.wait b, #ticketCard .bd-row.no b { color: var(--ink); font-size: 15px; font-weight: 750; margin-right: 3px; font-variant-numeric: tabular-nums; }
+  #ticketCard .bd-row .bd-sub { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); font-weight: 450; }
+  #ticketCard .bd-row ul { margin: 8px 0 0; gap: 8px; }
+  #ticketCard .bd-row li { font-size: 13px; }
+  #ticketCard .bd-fix { background: var(--ink); color: var(--bg); padding: 5px 12px; font-size: 12.5px; }
+  #ticketCard .bd-info { padding: 12px 16px; font-size: 13.5px; }
+  /* rules folded away */
+  #ticketCard .ticket-note { margin: 16px 2px 0; }
+  #ticketNote details.src { margin: 0; font-size: 13px; color: var(--ink-2); }
+  #ticketNote details.src summary { list-style: none; display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink-2); }
+  #ticketNote details.src summary::-webkit-details-marker { display: none; }
+  #ticketNote details.src summary::after { content: ""; width: 6px; height: 6px; border-right: 1.8px solid currentColor; border-bottom: 1.8px solid currentColor; transform: rotate(45deg) translateY(-2px); margin-left: 2px; transition: transform .2s; }
+  #ticketNote details.src[open] summary::after { transform: rotate(-135deg) translateY(-1px); }
+  #ticketNote details.src p { margin: 8px 0 0; line-height: 1.5; color: var(--ink-2); }
+  #ticketNote details.src p.src-ref { color: var(--ink-3); font-size: 12px; }
+  /* actions */
+  #ticketCard .hold-btn { border-radius: 14px; padding: 13px 12px; font-size: 14.5px; font-weight: 650; }
+  #ticketCard .goal-btn { margin-top: 18px; background: var(--ink); color: var(--bg); }
+  #ticketCard .goal-btn.on { background: var(--card-2); color: var(--ink); }
+  #ticketCard .tk-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  #ticketCard .tk-actions .hold-btn { margin-top: 0; }
+  #ticketCard .tk-actions .hold-btn[style*="display: none"] + .hold-btn, #ticketCard .tk-actions .hold-btn:only-child { grid-column: 1 / -1; }
+  #ticketCard .breakdown > * + * { border-top: 1px solid var(--line); }
+  #ticketCard .bd-info { color: var(--ink-2); line-height: 1.45; }
+  #ticketCard #holdDateBox:not(:empty) { margin-top: 16px; }
 </style>
 </head>
 <body>
@@ -737,16 +781,16 @@
 
     <div class="sub-progress" id="ticketSubProgress" style="display:none;">
       <div class="bar-label"><span id="ticketSubLabel"></span><span id="ticketSubDaysLabel"></span></div>
-      <div class="sub-conds" id="ticketSubConds"></div>
       <div class="bar-track"><div class="bar-fill" id="ticketSubProgressFill"></div></div>
+      <div class="sub-conds" id="ticketSubConds"></div>
     </div>
 
     <button type="button" class="prereq-fix" id="ticketPrereqFix" style="display:none;"></button>
     <div class="breakdown" id="ticketFilterNote" style="display:none;"></div>
     <div class="ticket-note" id="ticketNote"></div>
     <button type="button" class="hold-btn goal-btn" id="goalBtn">Work towards this ticket</button>
-    <button type="button" class="hold-btn" id="applyBtn">Prepare application pack</button>
-    <button type="button" class="hold-btn" id="holdBtn">Mark as held</button>
+    <div class="tk-actions"><button type="button" class="hold-btn" id="applyBtn">Application pack</button>
+    <button type="button" class="hold-btn" id="holdBtn">Mark as held</button></div>
     <div id="holdDateBox"></div>
   </section>
 
@@ -1836,7 +1880,7 @@
     ring.classList.toggle('complete', complete);
     var need = isCustom ? Math.max(0, required - logged) : res.needed;
     ticketRemaining.textContent = complete ? 'Sea service estimate met' : (!isCustom && res.subShort && res.subShort >= required - res.qualifying)
-      ? R.fmtDays(res.subShort) + ' more day' + (res.subShort === 1 ? '' : 's') + ' ' + (ticket.subPhrase || '') + ' needed'
+      ? (/\((\w+)\)/.test(ticket.subPhrase || '') ? R.fmtDays(res.subShort) + ' more ' + RegExp.$1 + ' day' + (res.subShort === 1 ? '' : 's') + ' needed' : R.fmtDays(res.subShort) + ' more day' + (res.subShort === 1 ? '' : 's') + ' ' + (ticket.subPhrase || '') + ' needed')
       : R.fmtDays(need) + ' day' + (need === 1 ? '' : 's') + ' to go';
 
     if (wasComplete === false && complete) { completedThisRender = true; fx('complete'); setTimeout(function () { burstAt(ring); }, 150); }
@@ -1852,14 +1896,14 @@
     } else {
       ticketSubProgress.style.display = 'none';
     }
-    if (isCustom) ticketNote.textContent = ticket.note || ''; else { var pw1 = selPathway(ticket.id); ticketNote.innerHTML = '<p>' + escapeHtml(plainSummary(ticket)) + '</p><details class="src"><summary>Where this comes from</summary><p>Marine Order 505, ' + escapeHtml(pw1.source) + '</p></details>'; }
+    if (isCustom) ticketNote.textContent = ticket.note || ''; else { var pw1 = selPathway(ticket.id); ticketNote.innerHTML = '<details class="src"><summary>Rules for this ticket</summary><p>' + escapeHtml(plainSummary(ticket)) + '</p><p class="src-ref">Marine Order 505, ' + escapeHtml(pw1.source) + '</p></details>'; }
     var ab = $('applyBtn'); if (ab) ab.style.display = (isCustom || ticket.custom) ? 'none' : '';
     var gb = $('goalBtn');
-    if (isCustom || !goalAvailable(ticket)) { gb.style.display = 'none'; } else { var isGoal = goalIds.indexOf(ticket.id) !== -1; gb.style.display = ''; gb.classList.toggle('on', isGoal); gb.textContent = isGoal ? '✓ Working towards this (tap to remove)' : 'Work towards this ticket'; }
+    if (isCustom || !goalAvailable(ticket)) { gb.style.display = 'none'; } else { var isGoal = goalIds.indexOf(ticket.id) !== -1; gb.style.display = ''; gb.classList.toggle('on', isGoal); gb.textContent = isGoal ? '✓ Working towards this ticket' : 'Work towards this ticket'; }
     var hb = $('holdBtn');
     if (isCustom) { hb.style.display = 'none'; } else {
       var held = heldIds.indexOf(ticket.id) !== -1; hb.style.display = ''; hb.classList.toggle('on', held);
-      hb.textContent = held ? '✓ You hold this ticket (tap to undo)' : 'Mark as held';
+      hb.textContent = held ? '✓ Held \u00B7 Undo' : 'Mark as held';
     }
     var hdb = $('holdDateBox'), wantHD = !isCustom && heldIds.indexOf(ticket.id) !== -1, curHD = hdb.querySelector('[data-carddate]');
     if (!wantHD) hdb.innerHTML = ''; else if (!curHD || curHD.getAttribute('data-carddate') !== ticket.id) hdb.innerHTML = heldDateField(ticket.id, 'carddate');
@@ -1884,7 +1928,7 @@
       if (over >= 1 && res.met) bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.effective) + '</b> days count<p class="bd-sub">You have ' + R.fmtDays(res.qualifying) + ' eligible days, more than the ' + required + ' needed.</p></div>';
       else if (over >= 1 && res.subRequired) {
         var otherCap = Math.max(0, required - res.subRequired);
-        bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.effective) + '</b> days count so far<p class="bd-sub">You have ' + R.fmtDays(res.qualifying) + ' eligible days, but at least ' + res.subRequired + ' must be ' + escapeHtml((ticket.subPhrase || 'of the required type').replace(/^as /, '')) + '. Only ' + otherCap + ' of your other days can be used, so the extra ' + R.fmtDays(over) + ' won\u2019t move your progress. What you need now is ' + R.fmtDays(res.subShort) + ' more days ' + escapeHtml(ticket.subPhrase || '') + '.</p></div>';
+        bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.effective) + '</b> days count so far<p class="bd-sub">At least ' + res.subRequired + ' of the ' + required + ' must be ' + escapeHtml((ticket.subPhrase || 'of the required type').replace(/^as /, '')) + ', so only ' + otherCap + ' of your other days can be used. The other ' + R.fmtDays(over) + ' don\u2019t add to this ticket.</p></div>';
       } else bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.effective) + '</b> days count so far</div>';
       var wk = Object.keys(wait), nk = Object.keys(no);
       if (wk.length) bh += '<div class="bd-row wait"><b>' + R.fmtDays(wk.reduce(function (n, k) { return n + wait[k].days; }, 0)) + '</b> days need a detail from you<ul>' + wk.map(function (k) { return row(wait[k], true); }).join('') + '</ul></div>';
