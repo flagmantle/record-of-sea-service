@@ -9,7 +9,7 @@
     version: '2026.12.16-1',
     instrument: 'Marine Order 505 (Certificates of competency — national law) 2022 (F2022L00423)',
     compilation: 'F2025C00646, compilation No. 2, in force from 1 June 2025, no unincorporated amendments',
-    verified: '2026-12-16'
+    verified: '2026-12-14'
   };
 
   // ---- Vocabulary ----

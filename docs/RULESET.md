@@ -5,8 +5,8 @@
 | Ruleset version | 2026.12.16-1 |
 | Instrument | Marine Order 505 (Certificates of competency — national law) 2022 (F2022L00423) |
 | Compilation | F2025C00646, compilation No. 2, in force from 1 June 2025, no unincorporated amendments |
-| Sources checked | 2026-12-16 (legislation.gov.au, latest version page) |
-| Generated | 2026-12-16T07:41:54.796Z from `app/rules.js` |
+| Sources checked | 2026-12-14 (legislation.gov.au, latest version page) |
+| Generated | 2026-12-16T07:42:01.573Z from `app/rules.js` |
 
 This file is generated from the production code. It is an estimate of sea service only, not AMSA approval and not a decision on certificate eligibility.
 
@@ -386,7 +386,7 @@ Class: eng. Not-underway allowance: 33% of required days.
     version: '2026.12.16-1',
     instrument: 'Marine Order 505 (Certificates of competency — national law) 2022 (F2022L00423)',
     compilation: 'F2025C00646, compilation No. 2, in force from 1 June 2025, no unincorporated amendments',
-    verified: '2026-12-16'
+    verified: '2026-12-14'
   };
 
   // ---- Vocabulary ----
