@@ -1644,16 +1644,12 @@
     if (!anyHeld && before > 0) return { id: p.prereq[0], days: before, text: R.fmtDays(before) + ' days only count once you mark your ' + p.prereqLabel + ' as held, with its issue date. Tap to add it.' };
     return null;
   }
-  function issueFromExpiry(id) {
-    var t = R.ticketById(id); if (!t) return '';
-    var x = expGet().filter(function (e) { return e.date && e.name && e.name.toLowerCase() === t.name.toLowerCase(); })[0]; if (!x) return '';
-    var d = new Date(x.date + 'T00:00:00'); d.setFullYear(d.getFullYear() - 5); return isoDate(d);
-  }
+
   function heldDateField(id, attr) {
-    var date = heldDates[id] || '', unsure = !date && !!heldUnsure[id], sug = !date ? issueFromExpiry(id) : '';
+    var date = heldDates[id] || '', unsure = !date && !!heldUnsure[id];
     return '<div class="field held-date"><label class="field-label" for="' + attr + '_' + id + '">When did you get it? <span style="font-weight:500;opacity:.7;">(issue date)</span></label>' +
       '<input type="date" id="' + attr + '_' + id + '" data-' + attr + '="' + id + '" value="' + escapeHtml(date) + '" max="' + isoDate(new Date()) + '" />' +
-      (sug ? '<button type="button" class="link-chip" data-useissue="' + id + '" data-date="' + sug + '">Use ' + formatDate(sug) + ' (5 years before your expiry). If you’ve renewed, use the date you first got it.</button>' : '') +
+      (!date ? '<p class="field-hint" style="margin:6px 2px 0;">It’s printed on your certificate and shown in myAMSA. If you’ve renewed, use the date you first got it.</p>' : '') +
       (!date ? '<label class="unsure-row"><input type="checkbox" data-unsure="' + id + '"' + (unsure ? ' checked' : '') + ' /> <span>Not sure. Count my days anyway, marked as an estimate.</span></label>' : '') +
       '</div>';
   }
