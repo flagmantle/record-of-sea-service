@@ -688,6 +688,17 @@
   #ticketCard .breakdown > * + * { border-top: 1px solid var(--line); }
   #ticketCard .bd-info { color: var(--ink-2); line-height: 1.45; }
   #ticketCard #holdDateBox:not(:empty) { margin-top: 16px; }
+  .batch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 4px 12px; font-size: 14px; color: var(--ink-2); font-weight: 500; }
+  .batch-list { padding: 0 !important; overflow: hidden; }
+  .batch-item { display: flex; align-items: flex-start; gap: 12px; padding: 13px 16px; cursor: pointer; }
+  .batch-item + .batch-item { border-top: 1px solid var(--line); }
+  .batch-item input { width: 22px; height: 22px; margin: 1px 0 0; flex: none; accent-color: var(--ink); }
+  .bi-main { flex: 1; min-width: 0; }
+  .bi-main b { display: block; font-size: 15px; font-weight: 600; }
+  .bi-main small { display: block; font-size: 12.5px; color: var(--ink-2); margin-top: 2px; }
+  .bi-days { text-align: right; font-weight: 700; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .bi-days small { display: block; font-size: 11.5px; color: var(--ink-3); font-weight: 500; }
+  #batchSendBtn:disabled { opacity: 0.35; }
 </style>
 </head>
 <body>
@@ -934,6 +945,20 @@
   </div>
 </div>
 
+<div class="overlay" id="batchOverlay">
+  <div class="sheet" id="batchSheet" role="dialog" aria-modal="true" aria-label="Send entries to sign">
+    <div class="sheet-head">
+      <div class="grabber"></div>
+      <div class="sheet-title-row"><h2>Send to sign</h2>
+        <button class="close-btn" id="closeBatchBtn" aria-label="Close"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </div>
+    </div>
+    <div class="sheet-body" id="batchBody"></div>
+    <div class="sheet-foot">
+      <button class="save-btn" id="batchSendBtn" type="button">Send</button>
+    </div>
+  </div>
+</div>
 <div class="overlay" id="signedOverlay">
   <div class="sheet" id="signedSheet" role="dialog" aria-modal="true" aria-label="Signed by supervisor">
     <div class="sheet-head" id="signedHead">
@@ -1589,6 +1614,12 @@
       var next = {}, fresh = 0;
       (rows || []).forEach(function (row) {
         if (row.signed && row.signed.k === 'letter') { applyLetterSigned(row); return; }
+        if (row.signed && row.signed.k === 'multi') {
+          var open = (row.signed.rows || []).filter(function (x) { var en = x.ok && findEntry(x.id); return en && !en.supSig; });
+          if (!open.length) { Cloud.markApplied(row.token).catch(function () {}); return; }
+          open.forEach(function (x) { if (!pendingSigned[x.id]) fresh++; next[x.id] = row; });
+          return;
+        }
         var ent = entries.filter(function (x) { return x.id === row.entry_id; })[0];
         if (!ent) { Cloud.markApplied(row.token).catch(function () {}); return; }
         if (ent.supSig) { Cloud.markApplied(row.token).catch(function () {}); return; }
@@ -2103,7 +2134,9 @@
 
     var sorted = entries.slice().sort(function (a, b) { return (b.start || '').localeCompare(a.start || ''); });
     var si = 0;
-    var listHtml = '<div class="entries-list">';
+    var unsignedN = entries.filter(function (x) { return !x.supSig && !pendingSigned[x.id]; }).length;
+    var listHtml = unsignedN >= 2 ? '<div class="batch-row"><span>' + unsignedN + ' entries not signed yet</span><button type="button" class="act ghost" id="batchOpen">Send together</button></div>' : '';
+    listHtml += '<div class="entries-list">';
     sorted.forEach(function (e) {
       var cat = DUTY_CATEGORIES.filter(function (c) { return c.code === e.category; })[0];
       var color = cat ? (GROUP_COLORS[cat.group] || '#6B6B6B') : '#6B6B6B';
@@ -2680,6 +2713,65 @@
     });
     return c.toDataURL('image/png');
   }
+  // ---- Several entries to one supervisor in a single link ----
+  function findEntry(id) { for (var i = 0; i < entries.length; i++) if (entries[i].id === id) return entries[i]; return null; }
+  var BATCH_MAX = 25, batchPick = {};
+  function batchCandidates() { return entries.filter(function (x) { return !x.supSig && !pendingSigned[x.id]; }).sort(function (a, b) { return (b.start || '').localeCompare(a.start || ''); }); }
+  function openBatch() {
+    var c = batchCandidates(); batchPick = {};
+    // start with the entries not sent yet that share the most common supervisor, so one person is asked by default
+    var count = {}; c.forEach(function (e) { if (e.sentAt) return; var k = (e.supName || '').trim().toLowerCase(); count[k] = (count[k] || 0) + 1; });
+    var top = Object.keys(count).sort(function (a, b) { return count[b] - count[a]; })[0];
+    c.forEach(function (e) { if (!e.sentAt && (e.supName || '').trim().toLowerCase() === top && Object.keys(batchPick).length < BATCH_MAX) batchPick[e.id] = true; });
+    renderBatch(); document.body.style.overflow = 'hidden'; $('batchOverlay').classList.add('open'); fx('open');
+  }
+  function closeBatch() { $('batchOverlay').classList.remove('open'); document.body.style.overflow = ''; }
+  function renderBatch() {
+    var c = batchCandidates(), ids = Object.keys(batchPick), names = {};
+    ids.forEach(function (id) { var e = findEntry(id); if (e) names[(e.supName || '').trim().toLowerCase() || '?'] = 1; });
+    var h = '<p class="f-intro">Pick the entries one supervisor can sign. They tick the ones they supervised, check the days and sign once. Each ticked entry gets its own signed Form 771.</p><div class="form-card batch-list">';
+    c.forEach(function (e) {
+      var on = !!batchPick[e.id];
+      h += '<label class="batch-item' + (on ? ' on' : '') + '"><input type="checkbox" data-bpick="' + escapeHtml(e.id) + '"' + (on ? ' checked' : '') + '><span class="bi-main"><b>' + escapeHtml(e.vessel) + '</b><small>' + escapeHtml(e.category) + ' \u00B7 ' + formatDate(e.start) + (e.end ? ' \u2013 ' + formatDate(e.end) : '') + '</small><small>' + (e.supName ? 'Supervisor: ' + escapeHtml(e.supName) : 'No supervisor named') + (e.sentAt ? ' \u00B7 sent before' : '') + '</small></span><span class="bi-days">' + R.fmtDays(Number(e.days) || 0) + '<small>days</small></span></label>';
+    });
+    h += '</div>';
+    if (Object.keys(names).length > 1) h += '<p class="sent-note">These have different supervisors. Each person should only sign the entries they supervised.</p>';
+    if (ids.length > BATCH_MAX) h += '<p class="sent-note">Up to ' + BATCH_MAX + ' entries in one link.</p>';
+    $('batchBody').innerHTML = h;
+    var b = $('batchSendBtn'), tot = ids.reduce(function (n, id) { var e = findEntry(id); return n + (e ? Number(e.days) || 0 : 0); }, 0);
+    b.disabled = !ids.length || ids.length > BATCH_MAX; b.textContent = ids.length ? 'Send ' + ids.length + ' entr' + (ids.length === 1 ? 'y' : 'ies') + ' (' + R.fmtDays(tot) + ' days)' : 'Pick entries to send';
+  }
+  function sendBatch() {
+    var list = batchCandidates().filter(function (e) { return batchPick[e.id]; }); if (!list.length) return;
+    if (list.length === 1) { closeBatch(); sendToSupervisor(list[0]); return; }
+    if (!profile.name.trim()) { closeBatch(); openMe(list[0]); return; }
+    var base = appBase(), sup = list.filter(function (e) { return e.supName; })[0] || list[0];
+    var req = { v: 1, k: 'multi', id: 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: profile.name.trim(),
+      rows: list.map(function (e) { return { id: e.id, ve: e.vessel, s: e.start, e: e.end || e.start, d: Number(e.days), p: e.position || '', c: e.category }; }),
+      sn: sup.supName || '', sp: sup.supPosition || '', sc: sup.supCert || '', sph: sup.supPhone || '', sem: sup.supEmail || '', b: base, rp: profile.phone || '', re: profile.email || '' };
+    var tot = list.reduce(function (n, e) { return n + (Number(e.days) || 0); }, 0), first = (sup.supName || '').split(' ')[0];
+    var text = 'Hi' + (first ? ' ' + first : '') + ', could you confirm my sea service for ' + list.length + ' entries (' + R.fmtDays(tot) + ' days)? It takes about a minute on your phone. No account needed.';
+    function mark() { var now = new Date().toISOString(); list.forEach(function (e) { e.sentAt = now; }); saveEntries(); closeBatch(); renderMain(); }
+    if (window.SEA_SIGN_HTML) { mark(); openSupervisorDemo(req); return; }
+    if (baseIsPrivate(base)) { showToast('Supervisors cannot open links from this address. Put the app on a public address first.'); return; }
+    function deliver(url) {
+      mark();
+      function share() { return navigator.share({ title: 'Sea service sign-off', text: text, url: url }); }
+      if (navigator.share) { share().catch(function (err) { if (err && err.name === 'NotAllowedError') showToast('Link ready', 'Share', function () { share().catch(function () {}); }); }); }
+      else { try { navigator.clipboard.writeText(text + '\n' + url).then(function () { showToast('Message and link copied'); }, function () { showToast('Could not copy the link'); }); } catch (err) { showToast('Could not copy the link'); } }
+    }
+    var offline = function () { deliver(base + 'sign.html#r=' + b64enc(req)); };
+    if (cloudOn()) { Cloud.createSign(req.id, req).then(function (token) { deliver(base + 'sign.html#t=' + token); }, offline); } else offline();
+  }
+  $('batchBody').addEventListener('change', function (ev) {
+    var id = ev.target.getAttribute && ev.target.getAttribute('data-bpick'); if (!id) return;
+    if (ev.target.checked) batchPick[id] = true; else delete batchPick[id]; fx('tick'); renderBatch();
+  });
+  $('batchSendBtn').addEventListener('click', function () { fx('tick'); sendBatch(); });
+  $('closeBatchBtn').addEventListener('click', closeBatch);
+  $('batchOverlay').addEventListener('click', function (ev) { if (ev.target.id === 'batchOverlay') closeBatch(); });
+  entriesSection.addEventListener('click', function (ev) { if (ev.target.id === 'batchOpen') { fx('tick'); openBatch(); } });
+
   var signedOverlay = $('signedOverlay'), signedSheet = $('signedSheet'), signedReply = null, signedEntry = null, signedMode = 'add';
   function handleSignedLink() {
     var m = location.hash.match(/^#signed=(.+)$/); if (!m) return;
@@ -2689,6 +2781,7 @@
   function handleSignedPayload(payload, token) {
     var r = b64dec(payload); if (r && token) r.token = token;
     if (!r || !r.id) { showToast('That link could not be read'); return; }
+    if (r.k === 'multi') { handleMulti(r, payload); return; }
     var e = entries.filter(function (x) { return x.id === r.id; })[0];
     if (!e) {
       signedMode = 'copy'; signedReply = r; signedEntry = null; signedReply.payload = payload;
@@ -2710,6 +2803,34 @@
       ((changed || datesChanged) ? '<p class="sent-note">Your supervisor changed ' + (datesChanged && changed ? 'the dates and the days' : datesChanged ? 'the dates' : 'the days') + '. Adding this updates your entry.</p>' : '');
     signedReply.png = png; document.body.style.overflow = 'hidden'; signedOverlay.classList.add('open'); fx('success');
   }
+  function handleMulti(r, payload) {
+    var png = strokesToPng(r.g, r.a), rows = (r.rows || []), mine = rows.filter(function (x) { return x.ok && findEntry(x.id); });
+    var done = mine.filter(function (x) { return findEntry(x.id).supSig; }), todo = mine.filter(function (x) { return !findEntry(x.id).supSig; });
+    var missing = rows.filter(function (x) { return x.ok && !findEntry(x.id); }), skipped = rows.filter(function (x) { return !x.ok; });
+    var kv = function (l, v) { return v ? '<div class="kv"><span>' + l + '</span><span>' + escapeHtml(v) + '</span></div>' : ''; };
+    if (!todo.length && missing.length) {
+      signedMode = 'copy'; signedReply = r; signedReply.payload = payload; signedEntry = null;
+      $('signedBody').innerHTML = '<p class="f-intro">' + escapeHtml(r.sn || 'Your supervisor') + ' signed your entries, but they are saved in a different copy of the app. Tap <b>Copy reply link</b>, open the app from your home screen, go to Form 771 and paste it into <b>Paste a signed reply link</b>.</p>';
+      $('signedAddBtn').textContent = 'Copy reply link'; document.body.style.overflow = 'hidden'; signedOverlay.classList.add('open'); return;
+    }
+    var list = todo.map(function (x) { var e = findEntry(x.id), ch = Number(x.d) !== Number(e.days); return '<div class="kv"><span>' + escapeHtml(e.vessel) + '<small style="display:block;color:var(--ink-3);font-weight:500;">' + formatDate(e.start) + (e.end ? ' \u2013 ' + formatDate(e.end) : '') + '</small></span><span>' + R.fmtDays(Number(x.d)) + ' days' + (ch ? ' <small style="color:var(--ink-3)">(you logged ' + R.fmtDays(Number(e.days)) + ')</small>' : '') + '</span></div>'; }).join('');
+    var skipNames = skipped.map(function (x) { var e = findEntry(x.id); return e ? e.vessel + ' (' + formatDate(e.start) + ')' : null; }).filter(Boolean);
+    $('signedBody').innerHTML = '<p class="f-intro">' + escapeHtml(r.sn || 'Your supervisor') + ' signed ' + (todo.length === 1 ? 'one of your entries' : todo.length + ' of your entries') + '.</p>' +
+      '<div class="form-card"><div class="sig-img"><img alt="Supervisor signature" src="' + png + '"></div>' + kv('Supervisor', r.sn) + kv('Position', r.sp) + kv('Certificate', r.sc) + kv('Phone', r.sph) + kv('Email', r.sem) +
+      kv('Signed', new Date(r.t).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })) + '</div>' +
+      '<div class="form-card">' + list + '</div>' +
+      (skipNames.length ? '<p class="sent-note">Not signed by ' + escapeHtml((r.sn || 'them').split(' ')[0]) + ': ' + escapeHtml(skipNames.join(', ')) + '. Send those to whoever supervised them.</p>' : '') +
+      (done.length ? '<p class="sent-note">' + done.length + ' already had a signature and won\u2019t be changed.</p>' : '');
+    signedMode = 'multi'; signedReply = r; signedReply.png = png; signedReply.todo = todo; signedEntry = null;
+    $('signedAddBtn').textContent = todo.length ? 'Add to ' + todo.length + ' Form 771' + (todo.length === 1 ? '' : 's') : 'Close';
+    document.body.style.overflow = 'hidden'; signedOverlay.classList.add('open'); fx('success');
+  }
+  function applySigned(e, r, d) {
+    e.supName = r.sn || e.supName; e.supPosition = r.sp || e.supPosition; e.supCert = r.sc || e.supCert; e.supPhone = r.sph || e.supPhone; e.supEmail = r.sem || e.supEmail;
+    e.supRole = r.r || e.supRole; e.supRoleOther = r.ro || ''; e.supSig = r.png; e.supDate = (r.t || '').slice(0, 10) || isoDate(new Date());
+    if (Number(d) !== Number(e.days)) { e.daysLogged = e.days; e.days = Number(d); }
+    e.supAttest = { name: e.supName || '', position: e.supPosition || '', cert: e.supCert || '', role: e.supRole || '', from: e.start || '', to: e.end || e.start || '', days: Number(e.days) || 0, duty: e.category, signed: e.supDate };
+  }
   function closeSigned() { signedOverlay.classList.remove('open'); signedSheet.style.transform = ''; document.body.style.overflow = ''; }
   $('closeSignedBtn').addEventListener('click', closeSigned); $('signedLaterBtn').addEventListener('click', closeSigned);
   signedOverlay.addEventListener('click', function (ev) { if (ev.target === signedOverlay) closeSigned(); });
@@ -2717,6 +2838,13 @@
     if (signedMode === 'copy' && signedReply) {
       var link = location.origin + location.pathname + '#signed=' + signedReply.payload;
       try { navigator.clipboard.writeText(link).then(function () { showToast('Copied. Open the app from your home screen and paste it.'); }, function () { showToast('Could not copy the link'); }); } catch (err) { showToast('Could not copy the link'); }
+      return;
+    }
+    if (signedMode === 'multi' && signedReply) {
+      var rm = signedReply, n = 0;
+      (rm.todo || []).forEach(function (x) { var e = findEntry(x.id); if (e && !e.supSig) { applySigned(e, rm, x.d); delete pendingSigned[e.id]; n++; } });
+      saveEntries(); renderMain(); closeSigned(); fx('success'); if (n) showToast('Added to ' + n + ' entr' + (n === 1 ? 'y' : 'ies') + '. Check each form before you submit.');
+      if (rm.token && cloudOn()) Cloud.markApplied(rm.token).catch(function () {});
       return;
     }
     var r = signedReply, e = signedEntry; if (!r || !e) return;

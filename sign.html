@@ -86,6 +86,18 @@
   .opcta { display: block; margin: 28px auto 0; max-width: 420px; text-align: left; text-decoration: none; color: inherit; background: var(--card, #202024); border-radius: 16px; padding: 16px 18px; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.09); }
   .opcta b { display: block; font-size: 15px; margin-bottom: 3px; } .opcta span { font-size: 13.5px; color: #A6A6AE; line-height: 1.45; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+  .mlist { padding: 0 !important; overflow: hidden; }
+  .mrow { padding: 14px 16px; border-top: 1px solid var(--line); transition: opacity .2s; }
+  .mrow:first-child { border-top: 0; }
+  .mrow.off { opacity: 0.45; }
+  .mtop { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+  .mtop input { width: 22px; height: 22px; flex: none; margin: 1px 0 0; padding: 0; accent-color: var(--blue); }
+  .mtop b { display: block; font-size: 15.5px; } .mtop small { display: block; color: var(--ink-2); font-size: 13px; margin-top: 2px; line-height: 1.4; }
+  .mdays { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 0 34px; font-size: 14px; color: var(--ink-2); }
+  .mdays input { width: 92px; padding: 9px 10px; text-align: center; font-size: 17px; font-weight: 700; background: var(--card-2); font-variant-numeric: tabular-nums; }
+  .mrow.off .mdays { display: none; }
+  .mnote { margin: 6px 0 0 34px; font-size: 12.5px; color: var(--yellow); }
+  .mnote:empty { display: none; }
 </style>
 </head>
 <body>
@@ -190,6 +202,39 @@ window.__boot = function () {
     var rl = $('roles').previousElementSibling; if (rl) rl.style.display = 'none';
     document.querySelector('.decl').textContent = 'I have reviewed the content of this letter and, to the best of my knowledge, the information given by me is true and correct in every detail.';
   }
+  // Several entries in one request: the supervisor ticks the ones they supervised, adjusts days, signs once
+  var MULTI = R.k === 'multi', mrows = [];
+  if (MULTI) {
+    var esc2 = function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    mrows = (R.rows || []).map(function (r) { return { id: r.id, d: Number(r.d) || 1, d0: Number(r.d) || 1, ok: true, r: r }; });
+    $('title').textContent = who + ' asks you to confirm ' + mrows.length + ' sea service entries';
+    $('lead').textContent = 'Untick any you did not supervise, check the days, then sign once.';
+    var mh = '';
+    mrows.forEach(function (m, i) {
+      var r = m.r;
+      mh += '<div class="mrow" data-i="' + i + '"><label class="mtop"><input type="checkbox" class="mok" data-i="' + i + '" checked><span><b>' + esc2(r.ve) + '</b><small>' + au(r.s) + (r.e && r.e !== r.s ? ' to ' + au(r.e) : '') + ' \u00b7 ' + esc2(DUTY[r.c] || r.c || '') + (r.p ? ' \u00b7 ' + esc2(r.p) : '') + '</small></span></label>' +
+        '<div class="mdays"><span>Days at sea</span><input type="number" inputmode="numeric" min="1" max="9999" class="mdin" data-i="' + i + '" value="' + m.d + '" aria-label="Days at sea"></div><p class="mnote" data-i="' + i + '"></p></div>';
+    });
+    $('facts').innerHTML = mh + '<span id="datesVal" style="display:none"></span><button type="button" id="datesChange" style="display:none"></button>';
+    $('facts').classList.add('mlist');
+    ['datesEdit', 'datesNote', 'changed'].forEach(function (i) { var el = $(i); if (el) el.style.display = 'none'; });
+    var dc0 = document.querySelector('.days'); if (dc0 && dc0.closest('.card')) dc0.closest('.card').style.display = 'none';
+    document.querySelector('.decl').textContent = 'I supervised this person on the vessels and dates ticked above, and those details are true and correct. My signature will be placed on a separate Form 771 for each ticked entry.';
+    $('facts').addEventListener('change', function (ev) {
+      var i = Number(ev.target.getAttribute('data-i')), m = mrows[i]; if (!m) return;
+      if (ev.target.classList.contains('mok')) { m.ok = ev.target.checked; ev.target.closest('.mrow').classList.toggle('off', !m.ok); check(); }
+    });
+    $('facts').addEventListener('input', function (ev) {
+      if (!ev.target.classList.contains('mdin')) return;
+      var i = Number(ev.target.getAttribute('data-i')), m = mrows[i], v = parseInt(ev.target.value, 10); if (!m || isNaN(v)) return;
+      m.d = Math.min(9999, Math.max(1, v));
+      var span = m.r.s && m.r.e ? Math.round((new Date(m.r.e + 'T00:00:00') - new Date(m.r.s + 'T00:00:00')) / 86400000) + 1 : 0, n = document.querySelector('.mnote[data-i="' + i + '"]');
+      n.textContent = span && m.d > span ? 'More days than the dates cover (' + span + '). AMSA counts one day for each 24 hours.' : m.d !== m.d0 ? 'Changed from ' + m.d0 + '. Your number will replace it.' : '';
+    });
+  }
+  function multiResp(resp) {
+    return { v: 1, k: 'multi', id: R.id, rows: mrows.map(function (m) { return { id: m.id, d: m.d, dl: m.d0, ok: m.ok }; }), sn: resp.sn, sp: resp.sp, sc: resp.sc, sph: resp.sph, sem: resp.sem, r: resp.r, ro: resp.ro, t: resp.t, a: resp.a, g: resp.g };
+  }
   var g = (R.sp || '').toLowerCase(); role = /master|skipper|captain/.test(g) ? 'master' : /engineer/.test(g) ? 'engineer' : /owner/.test(g) ? 'owner' : '';
   function spanDays(s, e) { return s && e ? Math.round((new Date(e + 'T00:00:00') - new Date(s + 'T00:00:00')) / 86400000) + 1 : 0; }
   var calDays = spanDays(curS, curE);
@@ -206,6 +251,7 @@ window.__boot = function () {
   }
   $('dFrom').onchange = onDates; $('dTo').onchange = onDates;
   function paintDays(fromTyping) {
+    if (MULTI) { $('changed').style.display = 'none'; return; }
     if (!fromTyping) $('days').value = days;
     var note = $('changed');
     if (calDays > 0 && days > calDays) { note.textContent = 'That is more days than the dates cover (' + calDays + '). AMSA counts one day for each 24 hours, so check the dates.'; note.style.display = 'block'; }
@@ -245,13 +291,14 @@ window.__boot = function () {
   };
   cv.onpointerup = cv.onpointercancel = function () { down = false; };
   $('clear').onclick = function () { x.clearRect(0, 0, W, Hh); strokes = []; hasInk = false; $('hint').style.display = ''; check(); };
-  function check() { $('go').disabled = !(hasInk && $('sn').value.trim()); }
+  function check() { $('go').disabled = !(hasInk && $('sn').value.trim() && (!MULTI || mrows.some(function (m) { return m.ok; }))); }
   $('sn').oninput = check;
 
   // ---- send the signed reply back as a link ----
   function reply() {
     var resp = { v: 1, id: R.id, d: days, dl: Number(R.d), s: curS, e: curE, sn: $('sn').value.trim(), sp: $('sp').value.trim(), sc: $('sc').value.trim(), sph: $('sph').value.trim(), sem: $('sem').value.trim(),
       r: role, ro: $('ro').value.trim(), t: new Date().toISOString(), a: Math.round(1000 * Hh / W), g: strokes.filter(function (s) { return s.length >= 4; }) };
+    if (MULTI) resp = multiResp(resp);
     var base = R.b || (location.href.replace(/sign\.html.*$/, '')), payload = enc(resp);
     lastPayload = payload;
     return base + '#signed=' + payload;
@@ -260,6 +307,7 @@ window.__boot = function () {
   function sendToServer() {
     var resp = { v: 1, id: R.id, d: days, dl: Number(R.d), s: curS, e: curE, sn: $('sn').value.trim(), sp: $('sp').value.trim(), sc: $('sc').value.trim(), sph: $('sph').value.trim(), sem: $('sem').value.trim(),
       r: role, ro: $('ro').value.trim(), t: new Date().toISOString(), a: Math.round(1000 * Hh / W), g: strokes.filter(function (s) { return s.length >= 4; }) };
+    if (MULTI) resp = multiResp(resp);
     if (LETTER) resp = { v: 1, k: 'letter', id: R.id, sn: resp.sn, sp: resp.sp, sc: resp.sc, sph: resp.sph, sem: resp.sem, t: resp.t, a: resp.a, g: resp.g };
     var btn = $('go'); btn.disabled = true; btn.textContent = 'Sending\u2026';
     Cloud.submitSign(TOKEN, resp).then(function (ok) {
@@ -272,7 +320,9 @@ window.__boot = function () {
   function send() {
     if (TOKEN) { sendToServer(); return; }
     lastUrl = reply();
-    var text = 'Signed. ' + ($('sn').value.trim() || 'Your supervisor') + ' confirmed ' + days + ' days for ' + (R.ve || 'your sea service') + '. Open this link on your phone to add it to your Form 771:';
+    var nOk = mrows.filter(function (m) { return m.ok; }).length;
+    var text = MULTI ? 'Signed. ' + ($('sn').value.trim() || 'Your supervisor') + ' confirmed ' + nOk + ' sea service entr' + (nOk === 1 ? 'y' : 'ies') + '. Open this link on your phone to add them to your Form 771s:'
+      : 'Signed. ' + ($('sn').value.trim() || 'Your supervisor') + ' confirmed ' + days + ' days for ' + (R.ve || 'your sea service') + '. Open this link on your phone to add it to your Form 771:';
     $('form').style.display = 'none'; $('doneBox').style.display = 'block'; window.scrollTo(0, 0);
     $('doneLead').textContent = 'One more tap to send it to ' + (R.n || 'them').split(' ')[0] + '.';
     $('copybox').textContent = lastUrl;
