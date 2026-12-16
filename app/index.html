@@ -624,6 +624,7 @@
   .bd-info { font-size: 13.5px; color: var(--ink-2); padding: 0 2px; }
   #ticketNote p { margin: 10px 0 0; } #ticketNote details.src { margin-top: 8px; font-size: 13px; color: var(--ink-3); }
   #ticketNote details.src summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
+  .warn-hint { color: #FFB020 !important; font-weight: 600; } [data-theme="light"] .warn-hint { color: #9A6200 !important; }
 </style>
 </head>
 <body>
@@ -1097,6 +1098,8 @@
         <div class="field">
           <label class="field-label" for="dutyCategory">Duty category</label>
           <div class="select-wrap" style="margin:0;"><select id="dutyCategory"></select></div>
+          <p class="field-hint" id="dutyHelp" style="margin:6px 0 0;"></p>
+          <p class="field-hint warn-hint" id="dutyWarn" style="display:none;margin:6px 0 0;"></p>
         </div>
         <div class="field">
           <label class="field-label" for="dutyCategory2">Dual ticket: also log these days as</label>
@@ -1591,6 +1594,11 @@
   fillSelect(operationTypeSelect, OPERATION_TYPES);
   fillSelect(modeOfOperationSelect, MODE_OF_OPERATION);
   fillSelect(dutyCategorySelect, DUTY_CATEGORIES);
+  function updateDutyHelp() {
+    var c = dutyCategorySelect.value; $('dutyHelp').textContent = DUTY_HELP[c] || '';
+    var w = coxBigBoat(c, vesselLengthInput.value); $('dutyWarn').textContent = w ? COX_BIG_TXT : ''; $('dutyWarn').style.display = w ? '' : 'none';
+  }
+  dutyCategorySelect.addEventListener('change', updateDutyHelp); vesselLengthInput.addEventListener('input', updateDutyHelp);
   var dutyCategory2Select = $('dutyCategory2'); fillSelect(dutyCategory2Select, DUTY_CATEGORIES); dutyCategory2Select.insertBefore(new Option('None', ''), dutyCategory2Select.firstChild); dutyCategory2Select.value = '';
 
   ['General', 'Deck', 'Engineering', 'Other'].forEach(function (g) {
@@ -1700,8 +1708,24 @@
     }, 380);
   }
   // Plain-language version of the engine's reasons. kind: 'wait' (user can fix) | 'no' (doesn't count here) | null (ignore)
+  var DUTY_HELP = {
+    'D': 'General deck work: lookout, lines, mooring, anchoring, helping with navigation.',
+    'GPH': 'General purpose hand: deck and basic engine-room jobs as crew.',
+    'INW': 'You were responsible for navigating the vessel, including as master or skipper.',
+    'C': 'You were in command of a boat under 12 m as its coxswain (Grade 1 or 2).',
+    'C3': 'You were in command of a boat under 12 m as a Coxswain Grade 3.',
+    'DE': 'Deck and engine-room duties together.',
+    'EIC': 'You were in charge of the engine room.',
+    'EW': 'You kept an engine-room watch.',
+    'E/ED': 'You worked as an engineer or engine driver.',
+    'AE/ED': 'You assisted an engineer or engine driver.',
+    'AEIC': 'You assisted the engineer in charge.'
+  };
+  function coxBigBoat(code, len) { var L = Number(len); return (code === 'C' || code === 'C3') && isFinite(L) && L >= 12; }
+  var COX_BIG_TXT = 'Coxswain duties are for boats under 12 m. On this boat, choose In charge of navigation watch if you were running it, or Deck work if you were crew.';
   function plainReason(w, p) {
     var pre = (p && p.prereqLabel) ? p.prereqLabel.replace(/ NC/g, '') : 'the ticket you need first', m;
+    if ((m = w.match(/^duty does not count \((.+)\)$/)) && (m[1] === 'C' || m[1] === 'C3') && p && p.minLength >= 12) return { kind: 'no', key: 'duty:' + m[1], text: 'Coxswain work (only for boats under 12 m). Ran a bigger boat? Change it to In charge of navigation watch', fix: true };
     if ((m = w.match(/^duty does not count \((.+)\)$/))) { var d = R.dutyOf(m[1]); return { kind: 'no', key: 'duty:' + m[1], text: (d ? d.name : m[1]) + ' work' }; }
     if ((m = w.match(/^duty needs AMSA confirmation \((.+)\)$/))) { var d2 = R.dutyOf(m[1]); return { kind: 'wait', key: 'conf', text: (d2 ? d2.name : m[1]) + ' days: AMSA hasn’t confirmed these count yet', noFix: true }; }
     if (w.indexOf('no dates to check') === 0) return { kind: 'wait', key: 'nodates', text: 'Missing dates' };
@@ -1824,13 +1848,13 @@
         c.why.forEach(function (w) {
           var pr = plainReason(w, pw0); if (!pr) return;
           var bag = pr.kind === 'wait' ? wait : no; if (pr.kind === 'wait' && !c.p) return; if (pr.kind === 'no' && !c.x) return;
-          var g = bag[pr.key] = bag[pr.key] || { text: pr.text, days: 0, ids: [], noFix: pr.noFix };
+          var g = bag[pr.key] = bag[pr.key] || { text: pr.text, days: 0, ids: [], noFix: pr.noFix, fix: pr.fix };
           g.days += amt; g.ids.push(id);
         });
       });
       if (res.reasons['over the not-underway or non-commercial limit']) no.cap = { text: plainReason('over the not-underway', pw0).text, days: res.reasons['over the not-underway or non-commercial limit'], ids: [] };
       if (prereqFix(ticket, ticketState.taskBook)) delete wait.prereq;   // the yellow button above covers it
-      var row = function (g, fixable) { return '<li><span>' + escapeHtml(g.text) + ' <em>' + R.fmtDays(g.days) + ' d</em></span>' + (fixable && !g.noFix && g.ids.length ? '<button type="button" class="bd-fix" data-open="' + escapeHtml(g.ids[0]) + '">Fix</button>' : '') + '</li>'; };
+      var row = function (g, fixable) { return '<li><span>' + escapeHtml(g.text) + ' <em>' + R.fmtDays(g.days) + ' d</em></span>' + ((fixable || g.fix) && !g.noFix && g.ids.length ? '<button type="button" class="bd-fix" data-open="' + escapeHtml(g.ids[0]) + '">Fix</button>' : '') + '</li>'; };
       bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.qualifying) + '</b> days counted</div>';
       var wk = Object.keys(wait), nk = Object.keys(no);
       if (wk.length) bh += '<div class="bd-row wait"><b>' + R.fmtDays(wk.reduce(function (n, k) { return n + wait[k].days; }, 0)) + '</b> days need a detail from you<ul>' + wk.map(function (k) { return row(wait[k], true); }).join('') + '</ul></div>';
@@ -2796,7 +2820,7 @@
     vesselNameInput.value = ''; vesselIdInput.value = ''; vesselLengthInput.value = ''; vesselPowerInput.value = ''; vesselEnginesInput.value = ''; vesselOwnerInput.value = '';
     [supNameInput, supPositionInput, supCertInput, supPhoneInput, supEmailInput].forEach(function (el) { el.value = ''; });
     propulsionSelect.value = 'I'; fuelSelect.value = ''; $('enginePowers').value = ''; $('vesselKind').value = ''; $('vesselArea').value = ''; operationTypeSelect.value = 'C'; modeOfOperationSelect.value = 'VU'; $('yachtBox').checked = false;
-    positionInput.value = ''; dutyCategorySelect.value = 'D'; dutyCategory2Select.value = ''; $('dutyCategory2').parentNode.parentNode.style.display = ''; notesInput.value = ''; daysInput.value = 1;
+    positionInput.value = ''; dutyCategorySelect.value = 'D'; setTimeout(updateDutyHelp, 0); dutyCategory2Select.value = ''; $('dutyCategory2').parentNode.parentNode.style.display = ''; notesInput.value = ''; daysInput.value = 1;
     autoCalcBtn.classList.add('active'); autoCalcBtn.textContent = 'Auto (from dates)';
     sheetBody.scrollTop = 0;
     renderCalendar();
@@ -2843,7 +2867,7 @@
     vesselNameInput.value = e.vessel || ''; vesselIdInput.value = e.vesselId || ''; vesselLengthInput.value = e.vesselLength || ''; vesselPowerInput.value = e.vesselPower || '';
     vesselEnginesInput.value = e.numEngines || ''; vesselOwnerInput.value = e.owner || '';
     propulsionSelect.value = e.propulsion || 'I'; fuelSelect.value = e.fuel || ''; $('enginePowers').value = e.enginePowers || ''; $('vesselKind').value = e.vesselKind || ''; $('vesselArea').value = e.vesselArea || ''; operationTypeSelect.value = e.operationType || 'C'; $('yachtBox').checked = !!e.yacht; modeOfOperationSelect.value = e.modeOfOperation || 'VU';
-    positionInput.value = e.position || ''; dutyCategorySelect.value = e.category || 'D'; $('dutyCategory2').parentNode.parentNode.style.display = 'none'; notesInput.value = e.notes || '';
+    positionInput.value = e.position || ''; dutyCategorySelect.value = e.category || 'D'; setTimeout(updateDutyHelp, 0); $('dutyCategory2').parentNode.parentNode.style.display = 'none'; notesInput.value = e.notes || '';
     supNameInput.value = e.supName || ''; supPositionInput.value = e.supPosition || ''; supCertInput.value = e.supCert || ''; supPhoneInput.value = e.supPhone || ''; supEmailInput.value = e.supEmail || '';
     form.start = e.start || ''; form.end = e.end || ''; form.days = e.days;
     autoCalc = !!(e.start && e.end) && daysBetween(e.start, e.end) === Number(e.days);
@@ -2996,6 +3020,7 @@
         '<div class="field"><label class="field-label" for="qkVid">Registration / call sign</label><input type="text" id="qkVid" autocomplete="off" autocapitalize="characters" placeholder="Optional" value="' + escapeHtml(qk.vid) + '" /></div></div>';
     }
     h += '<div class="form-card"><p class="section-title">What did you do?</p><div class="role-chips">' + QUICK_DUTIES.map(function (d) { return '<button type="button" data-qd="' + d + '"' + (qk.duties.indexOf(d) !== -1 ? ' class="on"' : '') + '>' + escapeHtml(dutyName(d)) + '</button>'; }).join('') + '</div>' +
+      (function () { var vlen = (quickVessels().filter(function (e) { return e.vessel === qk.vessel; })[0] || {}).vesselLength || qk.vl; var warn = qk.duties.some(function (d) { return coxBigBoat(d, vlen); }); return (qk.duties.length === 1 && DUTY_HELP[qk.duties[0]] ? '<p class="field-hint" style="margin:10px 0 0;">' + escapeHtml(DUTY_HELP[qk.duties[0]]) + '</p>' : '') + (warn ? '<p class="field-hint warn-hint" style="margin:8px 0 0;">' + COX_BIG_TXT + '</p>' : ''); })() +
       '<p class="field-hint" style="margin:10px 0 0;">' + (qk.duties.length === 2 ? 'Dual ticket day: added to each duty\'s entry (so each gets its own Form 771) and only counted once in your total.' : 'Tap a second duty for a dual-ticket day, like deck and engineer on the same boat.') + '</p></div>';
     h += '<div class="form-card"><p class="section-title">When</p><div class="role-chips">' + [['today', 'Today'], ['yesterday', 'Yesterday'], ['pick', 'Pick a date'], ['none', 'No exact date']].map(function (w) { return '<button type="button" data-qw="' + w[0] + '"' + (qk.when === w[0] ? ' class="on"' : '') + '>' + w[1] + '</button>'; }).join('') + '</div>' +
       (qk.when === 'pick' ? '<div class="field row-2" style="margin-top:10px;"><div><label class="field-label" for="qkDate">From</label><input type="date" id="qkDate" value="' + escapeHtml(qk.date) + '" max="' + isoDay(new Date()) + '" /></div><div><label class="field-label" for="qkDate2">To</label><input type="date" id="qkDate2" value="' + escapeHtml(qk.date2 || qk.date) + '" min="' + escapeHtml(qk.date) + '" max="' + isoDay(new Date()) + '" /></div></div>' : '') +
