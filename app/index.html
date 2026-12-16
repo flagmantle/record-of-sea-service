@@ -1020,21 +1020,12 @@
             <input type="number" inputmode="numeric" min="1" id="vesselEngines" placeholder="e.g. 2" />
           </div>
         </div>
-        <div class="field row-2">
-          <div>
-            <label class="field-label" for="fuelType">Fuel</label>
-            <div class="select-wrap" style="margin:0;"><select id="fuelType"></select></div>
-          </div>
-          <div>
-            <label class="field-label" for="vesselArea">Area of operation</label>
-            <input type="text" id="vesselArea" placeholder="Optional" autocomplete="off" autocapitalize="sentences" />
-          </div>
-        </div>
-        <input type="hidden" id="enginePowers" />
         <div class="field">
-          <label class="field-label" for="vesselKind">Kind of vessel</label>
-          <input type="text" id="vesselKind" placeholder="e.g. Charter, ferry, fishing" autocomplete="off" autocapitalize="sentences" />
+          <label class="field-label" for="fuelType">Fuel</label>
+          <div class="select-wrap" style="margin:0;"><select id="fuelType"></select></div>
+          <p class="field-hint" style="margin:6px 0 0;">Not on Form 771, but engine tickets (MED 2, MED 1, Engineer Class 3) only count inboard diesel vessels.</p>
         </div>
+        <input type="hidden" id="enginePowers" /><input type="hidden" id="vesselArea" /><input type="hidden" id="vesselKind" />
         <div class="field">
           <label class="field-label" for="vesselOwner">Owner / operator</label>
           <input type="text" id="vesselOwner" placeholder="Company or person who operates the vessel" autocomplete="off" autocapitalize="words" />
