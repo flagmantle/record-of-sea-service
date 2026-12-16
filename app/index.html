@@ -625,6 +625,13 @@
   #ticketNote p { margin: 10px 0 0; } #ticketNote details.src { margin-top: 8px; font-size: 13px; color: var(--ink-3); }
   #ticketNote details.src summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
   .warn-hint { color: #FFB020 !important; font-weight: 600; } [data-theme="light"] .warn-hint { color: #9A6200 !important; }
+  /* flat matte hero (no gradients, no watermark) */
+  .hero { background: #17181B !important; box-shadow: 0 0 0 1px rgba(255,255,255,0.07), 0 12px 30px rgba(0,0,0,0.35) !important; }
+  [data-theme="light"] .hero { background: #18181B !important; box-shadow: 0 10px 26px rgba(0,0,0,0.14) !important; }
+  .hero::after, .hero::before { display: none !important; }
+  .hero-next .hn-bar i { background: #FFFFFF !important; }
+  .goal-bar i, .bar-fill, .work-fill { background: var(--prog-a) !important; }
+  #ringGrad stop:last-child { stop-color: var(--prog-a) !important; }
 </style>
 </head>
 <body>
