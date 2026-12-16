@@ -3,6 +3,9 @@ on:
   push:
     branches: [ main, 'claude/**' ]
   workflow_dispatch:
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   debug-apk:
     runs-on: ubuntu-latest

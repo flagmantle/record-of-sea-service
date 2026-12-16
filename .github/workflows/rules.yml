@@ -3,6 +3,9 @@ on:
   push:
     branches: [ main, 'claude/**' ]
   workflow_dispatch:
+concurrency:
+  group: rules-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   rules:
     runs-on: ubuntu-latest

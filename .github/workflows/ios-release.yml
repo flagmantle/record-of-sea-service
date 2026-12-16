@@ -10,6 +10,9 @@ on:
   workflow_dispatch:
   push:
     branches: [ 'claude/**' ]
+concurrency:
+  group: testflight-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   testflight:
     # On a push it only runs when the commit message contains [testflight], so normal pushes don't upload builds.
