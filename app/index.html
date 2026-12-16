@@ -1704,9 +1704,9 @@
     var pre = (p && p.prereqLabel) ? p.prereqLabel.replace(/ NC/g, '') : 'the ticket you need first', m;
     if ((m = w.match(/^duty does not count \((.+)\)$/))) { var d = R.dutyOf(m[1]); return { kind: 'no', key: 'duty:' + m[1], text: (d ? d.name : m[1]) + ' work' }; }
     if ((m = w.match(/^duty needs AMSA confirmation \((.+)\)$/))) { var d2 = R.dutyOf(m[1]); return { kind: 'wait', key: 'conf', text: (d2 ? d2.name : m[1]) + ' days: AMSA hasn’t confirmed these count yet', noFix: true }; }
-    if (w.indexOf('no dates to check') === 0) return { kind: 'wait', key: 'nodates', text: 'Entries with no dates. Add the dates so we can check they’re after you got your ' + pre + '.' };
+    if (w.indexOf('no dates to check') === 0) return { kind: 'wait', key: 'nodates', text: 'Missing dates' };
     if (w.indexOf('add the date you got') === 0) return { kind: 'wait', key: 'prereq', text: 'Waiting for the date you got your ' + pre, noFix: true };
-    if (w.indexOf('entry spans the date') === 0) return { kind: 'wait', key: 'span', text: 'An entry runs across the day you got your ' + pre + '. Split it into before and after.' };
+    if (w.indexOf('entry spans the date') === 0) return { kind: 'wait', key: 'span', text: 'Crosses the day you got your ' + pre + ' (split it)' };
     if (w.indexOf('before you held') === 0) return { kind: 'no', key: 'before', text: 'Days before you got your ' + pre };
     if (w.indexOf('vessel length missing') === 0 || w.indexOf('vessel length invalid') === 0) return { kind: 'wait', key: 'len', text: 'Vessel length missing' };
     if (w.indexOf('propulsion power') === 0) return { kind: 'wait', key: 'pow', text: 'Engine power (kW) missing' };
