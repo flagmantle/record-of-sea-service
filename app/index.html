@@ -1073,7 +1073,7 @@
           <div class="select-wrap" style="margin:0;"><select id="modeOfOperation"></select></div>
         </div>
       </div>
-      <label class="set-row" style="margin:6px 0 2px;"><span class="n">Private luxury yacht<small>Tick for a privately owned “white boat”. AMSA asks for extra evidence.</small></span><input type="checkbox" class="switch" id="yachtBox" /></label>
+      <input type="checkbox" id="yachtBox" hidden />
 
       <div class="form-card">
         <p class="section-title">Your role</p>
@@ -2023,7 +2023,7 @@
 
       var detailParts = [];
       if (e.position) detailParts.push(e.position);
-      if (e.vesselId) detailParts.push('ID ' + e.vesselId); if (e.yacht) detailParts.push('Luxury yacht');
+      if (e.vesselId) detailParts.push('ID ' + e.vesselId);
       if (e.vesselLength || e.vesselPower) {
         detailParts.push((e.vesselLength ? e.vesselLength + 'm' : '') + (e.vesselLength && e.vesselPower ? ', ' : '') + (e.vesselPower ? e.vesselPower + 'kW' : ''));
       }
@@ -2678,7 +2678,7 @@
   function openPdfSheet(id) {
     pdfEntry = entries.filter(function (e) { return e.id === id; })[0]; if (!pdfEntry) return;
     $('pfName').value = profile.name; $('pfDob').value = profile.dob; $('pfPhone').value = profile.phone; $('pfEmail').value = profile.email || '';
-    $('yachtCard').style.display = pdfEntry.yacht ? '' : 'none'; $('pfEngines').value = pdfEntry.numEngines || ''; $('pfRoleOther').value = pdfEntry.supRoleOther || '';
+    $('yachtCard').style.display = 'none'; $('pfEngines').value = pdfEntry.numEngines || ''; $('pfRoleOther').value = pdfEntry.supRoleOther || '';
     var role = pdfEntry.supRole || guessRole(pdfEntry); syncRole(role); showSentNote(pdfEntry);
     $('seaCard').style.display = (!pdfEntry.numEngines || !role) ? '' : 'none';   // hide it when there is nothing left to fill in
     $('pdfMsg').textContent = 'Building the form…'; $('pdfMsg').style.display = ''; $('pdfCanvas').style.display = 'none'; $('pdfStatus').textContent = '';
