@@ -1645,6 +1645,12 @@
     return null;
   }
 
+  function settleDateField(input) {
+    var f = input.closest('.field'); if (!f) return;
+    var has = !!input.value;
+    Array.prototype.forEach.call(f.querySelectorAll('.unsure-row, .field-hint'), function (el) { el.style.display = has ? 'none' : ''; });
+    var cb = f.querySelector('[data-unsure]'); if (cb && has) cb.checked = false;
+  }
   function heldDateField(id, attr) {
     var date = heldDates[id] || '', unsure = !date && !!heldUnsure[id];
     return '<div class="field held-date"><label class="field-label" for="' + attr + '_' + id + '">When did you get it? <span style="font-weight:500;opacity:.7;">(issue date)</span></label>' +
@@ -1699,7 +1705,7 @@
     if (ticket.qualOnly) {
       taskBookToggle.style.display = 'none'; ticketSubProgress.style.display = 'none'; ticketNote.textContent = ticket.note || '';
       var ab0 = $('applyBtn'); if (ab0) ab0.style.display = ''; $('goalBtn').style.display = 'none';
-      var hb0 = $('holdBtn'), held0 = heldIds.indexOf(ticket.id) !== -1; hb0.style.display = ''; hb0.classList.toggle('on', held0); hb0.textContent = held0 ? '\u2713 You hold this ticket (tap to undo)' : 'Mark as held'; $('holdDateBox').innerHTML = held0 ? heldDateField(ticket.id, 'carddate') : '';
+      var hb0 = $('holdBtn'), held0 = heldIds.indexOf(ticket.id) !== -1; hb0.style.display = ''; hb0.classList.toggle('on', held0); hb0.textContent = held0 ? '\u2713 You hold this ticket (tap to undo)' : 'Mark as held'; var hdb0 = $('holdDateBox'), cur0 = hdb0.querySelector('[data-carddate]'); if (!held0) hdb0.innerHTML = ''; else if (!cur0 || cur0.getAttribute('data-carddate') !== ticket.id) hdb0.innerHTML = heldDateField(ticket.id, 'carddate');
       ticketFilterNote.textContent = 'Qualification only: no sea service days to count for this certificate.'; ticketFilterNote.style.display = '';
       wasComplete = false; renderReqs(ticket, 0, 0, false); return;
     }
@@ -1751,7 +1757,8 @@
       var held = heldIds.indexOf(ticket.id) !== -1; hb.style.display = ''; hb.classList.toggle('on', held);
       hb.textContent = held ? '✓ You hold this ticket (tap to undo)' : 'Mark as held';
     }
-    $('holdDateBox').innerHTML = (!isCustom && heldIds.indexOf(ticket.id) !== -1) ? heldDateField(ticket.id, 'carddate') : '';
+    var hdb = $('holdDateBox'), wantHD = !isCustom && heldIds.indexOf(ticket.id) !== -1, curHD = hdb.querySelector('[data-carddate]');
+    if (!wantHD) hdb.innerHTML = ''; else if (!curHD || curHD.getAttribute('data-carddate') !== ticket.id) hdb.innerHTML = heldDateField(ticket.id, 'carddate');
     var bits = [];
     if (!isCustom && heldIds.indexOf(ticket.id) !== -1) bits.push('You already hold this ticket ✓');
     else if (!isCustom && coveredBy(ticket.id)) bits.push('Covered by your ' + coveredBy(ticket.id).name + ' ✓');
@@ -2960,8 +2967,9 @@
     else if (t.id === 'qkLen') qk.vl = t.value; else if (t.id === 'qkPow') qk.vp = t.value; else if (t.id === 'qkVid') qk.vid = t.value;
     else if (t.id === 'qkDate' || t.id === 'qkDate2') {
       if (t.id === 'qkDate') { qk.date = t.value; if (!qk.date2 || qk.date2 < qk.date) qk.date2 = qk.date; } else qk.date2 = t.value;
-      if (qk.date && qk.unit !== 'hours') { var sp = daysBetween(qk.date, qk.date2 || qk.date) || 1; qk.unit = 'days'; qk.days = sp; }
-      drawQuick(); return;
+      if (qk.date && qk.unit !== 'hours') { var sp = daysBetween(qk.date, qk.date2 || qk.date) || 1; var wasUnit = qk.unit; qk.unit = 'days'; qk.days = sp; if (wasUnit !== 'days') { drawQuick(); return; } var di = $('qkDays'); if (di) di.value = sp; }
+      var d2 = $('qkDate2'); if (d2 && t.id === 'qkDate') { d2.min = qk.date; if (!d2.value || d2.value < qk.date) d2.value = qk.date; }
+      $('quickSave').textContent = quickLabel(); quickValidate(); return;
     }
   });
   quickBody.addEventListener('change', function (ev) {
@@ -3084,7 +3092,7 @@
       el.textContent = c ? 'Covered by ' + c.name : '';
     });
   }
-  $('holdDateBox').addEventListener('change', function (ev) { var id = ev.target.getAttribute && ev.target.getAttribute('data-carddate'); if (!id) return; if (ev.target.value) { heldDates[id] = ev.target.value; delete heldUnsure[id]; } else delete heldDates[id]; saveQuals(); renderMain(); fx('tick'); });
+  $('holdDateBox').addEventListener('change', function (ev) { var id = ev.target.getAttribute && ev.target.getAttribute('data-carddate'); if (!id) return; if (ev.target.value) { heldDates[id] = ev.target.value; delete heldUnsure[id]; } else delete heldDates[id]; saveQuals(); settleDateField(ev.target); renderMain(); fx('tick'); });
   $('holdBtn').addEventListener('click', function () {
     var id = ticketState.ticketId, i = heldIds.indexOf(id);
     if (i === -1) { heldIds.push(id); showToast('Marked as held. When did you get it?'); fx('success'); } else { heldIds.splice(i, 1); fx('undo'); }
@@ -3522,7 +3530,7 @@
   function expEvent(ev, redraw) {
     var t = ev.target;
     if (ev.type === 'change' && t.id === 'expKind') { $('expOtherRow').style.display = t.value === '__other' ? '' : 'none'; return true; }
-    if (ev.type === 'change' && t.getAttribute && t.getAttribute('data-xd')) { var l = expGet(), id = t.getAttribute('data-xd'); l.forEach(function (x) { if (x.id === id) x.date = t.value; }); expSet(l); if (t.value) notifyReady(); redraw(); return true; }
+    if (ev.type === 'change' && t.getAttribute && t.getAttribute('data-xd')) { var l = expGet(), id = t.getAttribute('data-xd'); l.forEach(function (x) { if (x.id === id) x.date = t.value; }); expSet(l); if (t.value) notifyReady(); var row = t.closest('.exp-row'), sm = row && row.querySelector('small'); if (sm) { var st = expText(t.value); sm.textContent = st[0]; sm.className = st[1]; } return true; }
     if (ev.type === 'click' && t.getAttribute && t.getAttribute('data-xdel')) { var id2 = t.getAttribute('data-xdel'); expSet(expGet().filter(function (x) { return x.id !== id2; })); redraw(); fx('undo'); return true; }
     if (ev.type === 'click' && t.id === 'expAdd') {
       var k = $('expKind').value, name = k === '__other' ? $('expOther').value.trim() : k; if (!name) return true;
@@ -3659,12 +3667,12 @@
   $('onbSkip').addEventListener('click', function () { onbSaveName(); closeOnb(); });
   settingsBody.addEventListener('change', function (ev) {
     var t = ev.target, id;
-    if ((id = t.getAttribute && t.getAttribute('data-helddate'))) { if (t.value) { heldDates[id] = t.value; delete heldUnsure[id]; } else delete heldDates[id]; saveQuals(); var k1 = settingsBody.scrollTop; renderSettings(); settingsBody.scrollTop = k1; renderMain(); return; }
+    if ((id = t.getAttribute && t.getAttribute('data-helddate'))) { if (t.value) { heldDates[id] = t.value; delete heldUnsure[id]; } else delete heldDates[id]; saveQuals(); settleDateField(t); renderMain(); return; }
     if ((id = t.getAttribute && t.getAttribute('data-xqdate'))) { extraQuals[id] = extraQuals[id] || { held: true }; extraQuals[id].date = t.value; saveQuals(); renderMain(); return; }
     if ((id = t.getAttribute && t.getAttribute('data-xqual'))) { extraQuals[id] = extraQuals[id] || {}; extraQuals[id].held = t.checked; saveQuals(); var keep = settingsBody.scrollTop; renderSettings(); settingsBody.scrollTop = keep; renderMain(); fx('toggle'); }
   });
   onbBody.addEventListener('change', function (ev) {
-    var od = ev.target.getAttribute && ev.target.getAttribute('data-onbdate'); if (od) { if (ev.target.value) { heldDates[od] = ev.target.value; delete heldUnsure[od]; } else delete heldDates[od]; saveQuals(); var k2 = onbBody.scrollTop; renderOnb(); onbBody.scrollTop = k2; return; }
+    var od = ev.target.getAttribute && ev.target.getAttribute('data-onbdate'); if (od) { if (ev.target.value) { heldDates[od] = ev.target.value; delete heldUnsure[od]; } else delete heldDates[od]; saveQuals(); settleDateField(ev.target); return; }
     var kind = ev.target.getAttribute && ev.target.getAttribute('data-onb'); if (!kind) return;
     var id = ev.target.getAttribute('data-id'), list = kind === 'held' ? heldIds : goalIds, i = list.indexOf(id);
     if (ev.target.checked && i === -1) list.push(id); else if (!ev.target.checked && i !== -1) list.splice(i, 1);
