@@ -604,6 +604,9 @@
   select { color-scheme: dark; }
   [data-theme="light"] select { color-scheme: light; }
   .held-date { margin: -2px 0 10px; } .held-date input { padding: 10px 12px; font-size: 15px; }
+  .prereq-fix { display: block; width: 100%; text-align: left; border: none; background: rgba(255,214,10,0.12); color: #FFD60A; font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1.4; padding: 10px 12px; border-radius: 12px; margin: 8px 0 4px; cursor: pointer; }
+  [data-theme="light"] .prereq-fix { background: rgba(184,134,0,0.12); color: #8A6400; }
+  .field.flash { animation: flashField 1.2s ease 2; border-radius: 12px; } @keyframes flashField { 50% { box-shadow: 0 0 0 3px rgba(255,214,10,0.6); } }
 </style>
 </head>
 <body>
@@ -700,6 +703,7 @@
       <div class="bar-track"><div class="bar-fill" id="ticketSubProgressFill"></div></div>
     </div>
 
+    <button type="button" class="prereq-fix" id="ticketPrereqFix" style="display:none;"></button>
     <p class="ticket-note" id="ticketFilterNote" style="display:none;color:var(--yellow);"></p>
     <p class="ticket-note" id="ticketNote"></p>
     <button type="button" class="hold-btn goal-btn" id="goalBtn">Work towards this ticket</button>
@@ -1619,6 +1623,30 @@
     if (!ticket || ticket.custom) return null;
     return R.evaluate(entries, ticket.id, { mode: (opts && opts.taskBook) || ticketState.taskBook, pathway: selPathwayId(ticket.id), quals: qualsMap(), dob: profile && profile.dob, verifiedOnly: !!(opts && opts.verifiedOnly) });
   }
+  // If days are held back because a prerequisite isn't recorded (not marked as held, or no issue date), say which one.
+  function prereqFix(ticket, mode) {
+    var r = evalTicket(ticket, { taskBook: mode }); if (!r) return null;
+    var p = selPathway(ticket.id); if (!p || !p.prereq) return null;
+    var waiting = 0, before = 0;
+    Object.keys(r.entries).forEach(function (id) { var c = r.entries[id]; c.why.forEach(function (w) { if (w.indexOf('add the date you got') === 0) waiting += c.p; if (w.indexOf('before you held') === 0) before += c.x; }); });
+    var q = qualsMap(), heldNoDate = p.prereq.filter(function (id) { return q[id] && q[id].held && !q[id].date; })[0];
+    var anyHeld = p.prereq.some(function (id) { return q[id] && q[id].held; });
+    if (waiting > 0 && heldNoDate) return { id: heldNoDate, days: waiting, text: R.fmtDays(waiting) + ' days are waiting for the date you got your ' + nameOfQual(heldNoDate) + '. Tap to add it.' };
+    if (!anyHeld && before > 0) return { id: p.prereq[0], days: before, text: R.fmtDays(before) + ' days only count once you mark your ' + p.prereqLabel + ' as held, with its issue date. Tap to add it.' };
+    return null;
+  }
+  function nameOfQual(id) { var t = R.ticketById(id); if (t) return t.name.replace(/ NC$/, ''); var x = R.EXTRA_QUALS.filter(function (q) { return q.id === id; })[0]; return x ? x.name : id; }
+  document.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('[data-prereq-fix]'); if (b) { ev.stopPropagation(); openPrereq(b.getAttribute('data-prereq-fix')); } }, true);
+  function openPrereq(id) {
+    if (R.ticketById(id) && heldIds.indexOf(id) === -1) { heldIds.push(id); saveHeld(); renderMain(); }
+    if (!R.ticketById(id)) { extraQuals[id] = extraQuals[id] || {}; extraQuals[id].held = true; saveQuals(); }
+    openSettings();
+    setTimeout(function () {
+      var el = document.querySelector('[data-helddate="' + id + '"]') || document.querySelector('[data-xqdate="' + id + '"]'); if (!el) return;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' }); var f = el.closest('.field'); if (f) { f.classList.add('flash'); setTimeout(function () { f.classList.remove('flash'); }, 2400); }
+      try { el.focus(); if (el.showPicker) el.showPicker(); } catch (e) {}
+    }, 380);
+  }
   function qualifying(ticket, categories, opts) {
     var r = evalTicket(ticket, opts);
     if (!r) return { days: 0, raw: 0, pending: 0, excluded: 0, subDays: 0, subShort: 0, res: null };
@@ -1699,6 +1727,8 @@
       if (complete) bits.push('This is an estimate of sea service only. The course, medical, assessments and AMSA’s own check of your evidence still apply.');
     }
     ticketFilterNote.textContent = bits.join(' '); ticketFilterNote.style.display = bits.length ? '' : 'none';
+    var tf = $('ticketPrereqFix'), fx1 = isCustom ? null : prereqFix(ticket, ticketState.taskBook);
+    if (fx1) { tf.style.display = ''; tf.textContent = '\u23F3 ' + fx1.text; tf.setAttribute('data-prereq-fix', fx1.id); } else { tf.style.display = 'none'; tf.removeAttribute('data-prereq-fix'); }
     renderReqs(ticket, logged, required, isCustom);
   }
 
@@ -3112,6 +3142,7 @@
       h += '<div class="goal-item"><div class="goal-row' + (done ? ' done' : '') + '" role="button" tabindex="0" data-goal="' + t.id + '"><span class="goal-name">' + escapeHtml(t.name) + '<small>' + (mode === 'with' ? 'With task book' : 'Without task book') + '</small></span><span class="goal-num">' + (done ? '\u2713 ' : '') + Math.min(lg, req) + ' / ' + req + '</span>' +
         '<button type="button" class="goal-opt' + (open ? ' on' : '') + '" data-goal-opt="' + t.id + '" aria-label="Task book options"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.6" fill="var(--card)"/><circle cx="15" cy="17" r="2.6" fill="var(--card)"/></svg></button>' +
         '<span class="goal-bar"><i style="width:' + pct + '%"></i></span></div>';
+      var fx0 = prereqFix(t, mode); if (fx0) h += '<button type="button" class="prereq-fix" data-prereq-fix="' + fx0.id + '">\u23F3 ' + escapeHtml(fx0.text) + '</button>';
       if (open) h += '<div class="goal-tb"><div class="goal-tb-seg"><button type="button" data-goal-tb="with" data-goal-id="' + t.id + '" class="' + (mode === 'with' ? 'active' : '') + '">Task book: Yes</button><button type="button" data-goal-tb="without" data-goal-id="' + t.id + '" class="' + (mode === 'without' ? 'active' : '') + '">Task book: No</button></div>' +
         '<p>' + t.withTaskBook + ' days with a task book, ' + t.withoutTaskBook + ' without.</p></div>';
       h += '</div>';
