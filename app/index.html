@@ -1026,19 +1026,14 @@
             <div class="select-wrap" style="margin:0;"><select id="fuelType"></select></div>
           </div>
           <div>
-            <label class="field-label" for="enginePowers">Power of each engine</label>
-            <input type="text" id="enginePowers" placeholder="e.g. 2 × 250 kW" autocomplete="off" />
+            <label class="field-label" for="vesselArea">Area of operation</label>
+            <input type="text" id="vesselArea" placeholder="Optional" autocomplete="off" autocapitalize="sentences" />
           </div>
         </div>
-        <div class="field row-2">
-          <div>
-            <label class="field-label" for="vesselKind">Kind of vessel</label>
-            <input type="text" id="vesselKind" placeholder="e.g. Charter, ferry, fishing" autocomplete="off" autocapitalize="sentences" />
-          </div>
-          <div>
-            <label class="field-label" for="vesselArea">Area of operation</label>
-            <input type="text" id="vesselArea" placeholder="e.g. Inshore, within EEZ" autocomplete="off" autocapitalize="sentences" />
-          </div>
+        <input type="hidden" id="enginePowers" />
+        <div class="field">
+          <label class="field-label" for="vesselKind">Kind of vessel</label>
+          <input type="text" id="vesselKind" placeholder="e.g. Charter, ferry, fishing" autocomplete="off" autocapitalize="sentences" />
         </div>
         <div class="field">
           <label class="field-label" for="vesselOwner">Owner / operator</label>
