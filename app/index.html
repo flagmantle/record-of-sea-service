@@ -612,6 +612,18 @@
   .unsure-row input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--accent); flex-shrink: 0; }
   .link-chip { display: block; width: 100%; text-align: left; border: none; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1.4; padding: 9px 12px; border-radius: 10px; margin: 8px 0 0; cursor: pointer; }
   .prereq-fix.est { background: rgba(120,160,255,0.12); color: #9DB8FF; } [data-theme="light"] .prereq-fix.est { color: #2F5BD3; background: rgba(47,91,211,0.1); }
+  .breakdown { margin: 14px 0 4px; display: grid; gap: 8px; }
+  .bd-row { background: var(--card-2); border-radius: 14px; padding: 12px 14px; font-size: 14.5px; color: var(--ink); }
+  .bd-row b { font-size: 17px; margin-right: 4px; }
+  .bd-row.ok b { color: var(--good, #30D158); } .bd-row.wait b { color: #FFD60A; } .bd-row.no b { color: var(--ink-3); }
+  [data-theme="light"] .bd-row.wait b { color: #A07800; }
+  .bd-row ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+  .bd-row li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; color: var(--ink-2); }
+  .bd-row li em { font-style: normal; color: var(--ink-3); white-space: nowrap; }
+  .bd-fix { border: none; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13px; font-weight: 700; padding: 6px 12px; border-radius: 999px; flex-shrink: 0; cursor: pointer; }
+  .bd-info { font-size: 13.5px; color: var(--ink-2); padding: 0 2px; }
+  #ticketNote p { margin: 10px 0 0; } #ticketNote details.src { margin-top: 8px; font-size: 13px; color: var(--ink-3); }
+  #ticketNote details.src summary { cursor: pointer; color: var(--ink-2); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -709,8 +721,8 @@
     </div>
 
     <button type="button" class="prereq-fix" id="ticketPrereqFix" style="display:none;"></button>
-    <p class="ticket-note" id="ticketFilterNote" style="display:none;color:var(--yellow);"></p>
-    <p class="ticket-note" id="ticketNote"></p>
+    <div class="breakdown" id="ticketFilterNote" style="display:none;"></div>
+    <div class="ticket-note" id="ticketNote"></div>
     <button type="button" class="hold-btn goal-btn" id="goalBtn">Work towards this ticket</button>
     <button type="button" class="hold-btn" id="applyBtn">Prepare application pack</button>
     <button type="button" class="hold-btn" id="holdBtn">Mark as held</button>
@@ -1687,6 +1699,49 @@
       try { el.focus(); if (el.showPicker) el.showPicker(); } catch (e) {}
     }, 380);
   }
+  // Plain-language version of the engine's reasons. kind: 'wait' (user can fix) | 'no' (doesn't count here) | null (ignore)
+  function plainReason(w, p) {
+    var pre = (p && p.prereqLabel) ? p.prereqLabel.replace(/ NC/g, '') : 'the ticket you need first', m;
+    if ((m = w.match(/^duty does not count \((.+)\)$/))) { var d = R.dutyOf(m[1]); return { kind: 'no', key: 'duty:' + m[1], text: (d ? d.name : m[1]) + ' work' }; }
+    if ((m = w.match(/^duty needs AMSA confirmation \((.+)\)$/))) { var d2 = R.dutyOf(m[1]); return { kind: 'wait', key: 'conf', text: (d2 ? d2.name : m[1]) + ' days: AMSA hasn’t confirmed these count yet', noFix: true }; }
+    if (w.indexOf('no dates to check') === 0) return { kind: 'wait', key: 'nodates', text: 'Entries with no dates. Add the dates so we can check they’re after you got your ' + pre + '.' };
+    if (w.indexOf('add the date you got') === 0) return { kind: 'wait', key: 'prereq', text: 'Waiting for the date you got your ' + pre, noFix: true };
+    if (w.indexOf('entry spans the date') === 0) return { kind: 'wait', key: 'span', text: 'An entry runs across the day you got your ' + pre + '. Split it into before and after.' };
+    if (w.indexOf('before you held') === 0) return { kind: 'no', key: 'before', text: 'Days before you got your ' + pre };
+    if (w.indexOf('vessel length missing') === 0 || w.indexOf('vessel length invalid') === 0) return { kind: 'wait', key: 'len', text: 'Vessel length missing' };
+    if (w.indexOf('propulsion power') === 0) return { kind: 'wait', key: 'pow', text: 'Engine power (kW) missing' };
+    if (w.indexOf('propulsion type missing') === 0) return { kind: 'wait', key: 'prop', text: 'Propulsion type missing' };
+    if (w.indexOf('fuel type missing') === 0) return { kind: 'wait', key: 'fuel', text: 'Fuel type missing (needs diesel)' };
+    if (w.indexOf('commercial status missing') === 0) return { kind: 'wait', key: 'comm', text: 'Commercial or recreational not set' };
+    if (w.indexOf('mode of operation missing') === 0) return { kind: 'wait', key: 'mode', text: 'Underway or not underway not set' };
+    if (w.indexOf('needs AMSA recognition') === 0) return { kind: 'wait', key: 'mil', text: 'Military or other service: needs AMSA to approve it', noFix: true };
+    if (w.indexOf('dual role') === 0) return { kind: 'wait', key: 'dual', text: 'Dual-ticket days: only count for both on boats of 750 kW or less, when you held a deck and an engine ticket', noFix: true };
+    if (w.indexOf('turned') === 0) return { kind: 'wait', key: 'age', text: 'An entry runs across your birthday. Split it at your birthday.' };
+    if (w.indexOf('engine work alongside') === 0 || w.indexOf('deck work alongside') === 0) return { kind: 'wait', key: 'nuwrong', text: 'Alongside days in the other department: AMSA to confirm', noFix: true };
+    if (w.indexOf('recreational service') === 0) return { kind: 'no', key: 'rec', text: 'Recreational trips' };
+    if ((m = w.match(/^vessel under (.+) m$/))) return { kind: 'no', key: 'short', text: 'Vessels under ' + m[1] + ' m' };
+    if ((m = w.match(/^under (.+) kW$/))) return { kind: 'no', key: 'weak', text: 'Engines under ' + m[1] + ' kW' };
+    if (w === 'not inboard') return { kind: 'no', key: 'inb', text: 'Outboard or steam vessels' };
+    if (w === 'not diesel') return { kind: 'no', key: 'diesel', text: 'Non-diesel engines' };
+    if (w.indexOf('not underway does not count') === 0) return { kind: 'no', key: 'nu', text: 'Alongside or not-underway days' };
+    if (w.indexOf('watch must be underway') === 0) return { kind: 'no', key: 'nuwatch', text: 'Watch days while not underway' };
+    if (w.indexOf('over the not-underway') === 0) return { kind: 'no', key: 'cap', text: 'Over AMSA’s limit for alongside or recreational days' };
+    if (w.indexOf('too young') === 0) return { kind: 'no', key: 'young', text: 'Days before the minimum age' };
+    if (w === 'invalid days') return { kind: 'no', key: 'bad', text: 'Entries with an invalid number of days' };
+    return null;
+  }
+  function plainSummary(ticket) {
+    var p = selPathway(ticket.id), mode = ticketState.taskBook === 'with' && p.req.with != null ? 'with' : 'without';
+    if (p.zero) return 'No sea service needed for this pathway.' + (p.extra ? ' ' + p.extra : '');
+    var req = p.req[mode], out = [];
+    out.push(req + ' days' + (p.sub ? ', at least ' + p.sub.req[mode] + ' of them ' + p.sub.phrase : '') + (p.navOnly ? ', all as officer of the watch' : '') + '.');
+    var comm = p.comm === 'always' || (p.comm === 'with' && mode === 'with');
+    out.push('On ' + (comm ? 'commercial vessels' : 'commercial or recreational vessels') + (p.minLength ? ' ' + p.minLength + ' m or longer' : '') + (p.minPower ? ' with at least ' + p.minPower + ' kW' : '') + (p.inboardDiesel ? ', inboard diesel' : '') + '.');
+    if (!p.any && p.count) out.push('Counts: ' + p.count.map(function (c) { var d = R.dutyOf(c); return d ? d.name.toLowerCase() : c; }).join(', ') + '.');
+    if (p.prereq) out.push('Only days after you got your ' + p.prereqLabel.replace(/ NC/g, '') + ' count.');
+    if (p.extra) out.push(p.extra);
+    return out.join(' ');
+  }
   function qualifying(ticket, categories, opts) {
     var r = evalTicket(ticket, opts);
     if (!r) return { days: 0, raw: 0, pending: 0, excluded: 0, subDays: 0, subShort: 0, res: null };
@@ -1748,7 +1803,7 @@
     } else {
       ticketSubProgress.style.display = 'none';
     }
-    ticketNote.textContent = ticket.note || '';
+    if (isCustom) ticketNote.textContent = ticket.note || ''; else { var pw1 = selPathway(ticket.id); ticketNote.innerHTML = '<p>' + escapeHtml(plainSummary(ticket)) + '</p><details class="src"><summary>Where this comes from</summary><p>Marine Order 505, ' + escapeHtml(pw1.source) + '</p></details>'; }
     var ab = $('applyBtn'); if (ab) ab.style.display = (isCustom || ticket.custom) ? 'none' : '';
     var gb = $('goalBtn');
     if (isCustom || !goalAvailable(ticket)) { gb.style.display = 'none'; } else { var isGoal = goalIds.indexOf(ticket.id) !== -1; gb.style.display = ''; gb.classList.toggle('on', isGoal); gb.textContent = isGoal ? '✓ Working towards this (tap to remove)' : 'Work towards this ticket'; }
@@ -1759,16 +1814,30 @@
     }
     var hdb = $('holdDateBox'), wantHD = !isCustom && heldIds.indexOf(ticket.id) !== -1, curHD = hdb.querySelector('[data-carddate]');
     if (!wantHD) hdb.innerHTML = ''; else if (!curHD || curHD.getAttribute('data-carddate') !== ticket.id) hdb.innerHTML = heldDateField(ticket.id, 'carddate');
-    var bits = [];
-    if (!isCustom && heldIds.indexOf(ticket.id) !== -1) bits.push('You already hold this ticket ✓');
-    else if (!isCustom && coveredBy(ticket.id)) bits.push('Covered by your ' + coveredBy(ticket.id).name + ' ✓');
+    var bh = '';
+    if (!isCustom && heldIds.indexOf(ticket.id) !== -1) bh += '<div class="bd-info">✓ You already hold this ticket</div>';
+    else if (!isCustom && coveredBy(ticket.id)) bh += '<div class="bd-info">✓ Covered by your ' + escapeHtml(coveredBy(ticket.id).name) + '</div>';
     if (!isCustom) {
-      var top = function (filter) { return Object.keys(res.reasons).filter(filter).sort(function (a, b) { return res.reasons[b] - res.reasons[a]; }).slice(0, 3).map(function (k) { return k + ' (' + R.fmtDays(res.reasons[k]) + ')'; }).join('; '); };
-      if (res.pending > 0) bits.push('⏳ ' + R.fmtDays(res.pending) + ' day' + (res.pending === 1 ? '' : 's') + ' pending, not counted until sorted: ' + top(function (k) { var c = 0; Object.keys(res.entries).forEach(function (id) { var en = res.entries[id]; if (en.p && en.why.indexOf(k) !== -1) c++; }); return c > 0; }) + '.');
-      if (res.excluded > 0) bits.push(R.fmtDays(res.excluded) + ' day' + (res.excluded === 1 ? '' : 's') + ' don’t count for this ticket: ' + top(function (k) { var c = 0; Object.keys(res.entries).forEach(function (id) { var en = res.entries[id]; if (en.x && en.why.indexOf(k) !== -1) c++; }); return c > 0 || k.indexOf('limit') !== -1; }) + '.');
-      if (complete) bits.push('This is an estimate of sea service only. The course, medical, assessments and AMSA’s own check of your evidence still apply.');
+      var pw0 = selPathway(ticket.id), wait = {}, no = {};
+      Object.keys(res.entries).forEach(function (id) {
+        var c = res.entries[id], amt = c.p || c.x; if (!amt) return;
+        c.why.forEach(function (w) {
+          var pr = plainReason(w, pw0); if (!pr) return;
+          var bag = pr.kind === 'wait' ? wait : no; if (pr.kind === 'wait' && !c.p) return; if (pr.kind === 'no' && !c.x) return;
+          var g = bag[pr.key] = bag[pr.key] || { text: pr.text, days: 0, ids: [], noFix: pr.noFix };
+          g.days += amt; g.ids.push(id);
+        });
+      });
+      if (res.reasons['over the not-underway or non-commercial limit']) no.cap = { text: plainReason('over the not-underway', pw0).text, days: res.reasons['over the not-underway or non-commercial limit'], ids: [] };
+      if (prereqFix(ticket, ticketState.taskBook)) delete wait.prereq;   // the yellow button above covers it
+      var row = function (g, fixable) { return '<li><span>' + escapeHtml(g.text) + ' <em>' + R.fmtDays(g.days) + ' d</em></span>' + (fixable && !g.noFix && g.ids.length ? '<button type="button" class="bd-fix" data-open="' + escapeHtml(g.ids[0]) + '">Fix</button>' : '') + '</li>'; };
+      bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.qualifying) + '</b> days counted</div>';
+      var wk = Object.keys(wait), nk = Object.keys(no);
+      if (wk.length) bh += '<div class="bd-row wait"><b>' + R.fmtDays(wk.reduce(function (n, k) { return n + wait[k].days; }, 0)) + '</b> days need a detail from you<ul>' + wk.map(function (k) { return row(wait[k], true); }).join('') + '</ul></div>';
+      if (nk.length) bh += '<div class="bd-row no"><b>' + R.fmtDays(nk.reduce(function (n, k) { return n + no[k].days; }, 0)) + '</b> days don’t count for this ticket<ul>' + nk.map(function (k) { return row(no[k], false); }).join('') + '</ul></div>';
+      if (complete) bh += '<div class="bd-info">This only covers sea service. You still need the course, medical and assessments, and AMSA checks your evidence.</div>';
     }
-    ticketFilterNote.textContent = bits.join(' '); ticketFilterNote.style.display = bits.length ? '' : 'none';
+    ticketFilterNote.innerHTML = bh; ticketFilterNote.style.display = bh ? '' : 'none';
     var tf = $('ticketPrereqFix'), fx1 = isCustom ? null : prereqFix(ticket, ticketState.taskBook);
     if (fx1) { tf.style.display = ''; tf.textContent = (fx1.estimate ? '\u2248 ' : '\u23F3 ') + fx1.text; tf.classList.toggle('est', !!fx1.estimate); tf.setAttribute('data-prereq-fix', fx1.id); } else { tf.style.display = 'none'; tf.removeAttribute('data-prereq-fix'); }
     renderReqs(ticket, logged, required, isCustom);
@@ -3092,6 +3161,7 @@
       el.textContent = c ? 'Covered by ' + c.name : '';
     });
   }
+  ticketFilterNote.addEventListener('click', function (ev) { var b = ev.target.closest && ev.target.closest('.bd-fix'); if (!b) return; ev.stopPropagation(); openEdit(b.getAttribute('data-open')); });
   $('holdDateBox').addEventListener('change', function (ev) { var id = ev.target.getAttribute && ev.target.getAttribute('data-carddate'); if (!id) return; if (ev.target.value) { heldDates[id] = ev.target.value; delete heldUnsure[id]; } else delete heldDates[id]; saveQuals(); settleDateField(ev.target); renderMain(); fx('tick'); });
   $('holdBtn').addEventListener('click', function () {
     var id = ticketState.ticketId, i = heldIds.indexOf(id);
