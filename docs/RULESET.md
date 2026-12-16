@@ -6,7 +6,7 @@
 | Instrument | Marine Order 505 (Certificates of competency — national law) 2022 (F2022L00423) |
 | Compilation | F2025C00646, compilation No. 2, in force from 1 June 2025, no unincorporated amendments |
 | Sources checked | 2026-12-14 (legislation.gov.au, latest version page) |
-| Generated | 2026-12-16T07:42:01.573Z from `app/rules.js` |
+| Generated | 2026-12-16T09:25:35.860Z from `app/rules.js` |
 
 This file is generated from the production code. It is an estimate of sea service only, not AMSA approval and not a decision on certificate eligibility.
 
@@ -151,7 +151,7 @@ Class: deck. Not-underway allowance: 15% of required days.
 - Vessel: length ≥ 12 m
 - Commercial: required. Military / other: pending.
 - Must be served while holding: Master <24m NC or Mate <80m NC (`master24`, `mate80`)
-- Of which at least 120 (task book) / 240 (no task book): In charge of a navigational watch — duties INW (In charge of navigation watch / officer of watch), operational navigation only
+- Of which at least 120 (task book) / 240 (no task book): In Charge of a Navigational Watch (INW) — duties INW (In charge of navigation watch / officer of watch), operational navigation only
 - Source as encoded: Sch 3: 180 days (task book) or 360 days on a commercial vessel ≥12 m while holding Master <24 m NC or Mate <80 m NC, including 120 / 240 days as person in charge of a navigational watch.
 
 > **Marine Order 505, Schedule 3 (verbatim):** Master <45 m NC Eligibility requirements 1. Master <24 m NC or Mate <80 m NC certificate of competency 2. Master <45 m course at certificate 4 level 3. Long Range Operator Certificate of Proficiency (or higher) issued by ACMA 4. Final assessment Sea service requirement With AMSA approved task book : At least 180 days qualifying sea service on a commercial vessel ≥12 m long while holding a Master <24 m NC certificate or a Mate <80 m NC certificate including 120 days as person in charge of a navigational watch Without AMSA approved task book : At least 360 days qualifying sea service on a commercial vessel ≥12 m long while holding a Master <24 m NC certificate or a Mate <80 m NC certificate including 240 days as person in charge of a navigational watch
@@ -166,7 +166,7 @@ Class: deck. Not-underway allowance: 15% of required days.
 - Vessel: length ≥ 24 m
 - Commercial: required. Military / other: pending.
 - Must be served while holding: Master <45m NC (or the old Master <35m NC) (`master45`, `master35`)
-- Of which at least 120 (task book) / 120 (no task book): Officer of the watch on vessels ≥24 m — duties INW (In charge of navigation watch / officer of watch), operational navigation only
+- Of which at least 120 (task book) / 120 (no task book): Officer of the Watch (INW) — duties INW (In charge of navigation watch / officer of watch), operational navigation only
 - Source as encoded: Sch 3 (a): 180 days (task book) or 360 days on a commercial vessel ≥24 m while holding Master <45 m NC, including 120 days as officer of the watch on a commercial vessel ≥24 m.
 
 **Pathway: Holding Mate <80m or a non-command certificate** (`mate`)
@@ -469,12 +469,12 @@ Class: eng. Not-underway allowance: 33% of required days.
     { id: 'master45', name: 'Master <45m NC', group: 'Deck', cls: 'deck', nu: 0.15, pathways: [
       { id: 'std', label: 'Holding Master <24m or Mate <80m', req: { with: 180, without: 360 }, count: ['D', 'DE', 'INW'], pending: ['GPH'], minLength: 12, comm: 'always',
         prereq: ['master24', 'mate80'], prereqLabel: 'Master <24m NC or Mate <80m NC',
-        sub: { label: 'In charge of a navigational watch', phrase: 'in charge of a navigational watch', req: { with: 120, without: 240 }, duties: ['INW'], navOnly: true },
+        sub: { label: 'In Charge of a Navigational Watch (INW)', phrase: 'In Charge of a Navigational Watch (INW)', req: { with: 120, without: 240 }, duties: ['INW'], navOnly: true },
         source: 'Sch 3: 180 days (task book) or 360 days on a commercial vessel ≥12 m while holding Master <24 m NC or Mate <80 m NC, including 120 / 240 days as person in charge of a navigational watch.' } ] },
     { id: 'master100', name: 'Master <100m NC', group: 'Deck', cls: 'deck', nu: 0.15, pathways: [
       { id: 'm45', label: 'Holding Master <45m', req: { with: 180, without: 360 }, count: ['D', 'DE', 'INW'], pending: ['GPH'], minLength: 24, comm: 'always',
         prereq: ['master45', 'master35'], prereqLabel: 'Master <45m NC (or the old Master <35m NC)',
-        sub: { label: 'Officer of the watch on vessels ≥24 m', phrase: 'as officer of the watch', req: { with: 120, without: 120 }, duties: ['INW'], navOnly: true },
+        sub: { label: 'Officer of the Watch (INW)', phrase: 'as Officer of the Watch (INW)', req: { with: 120, without: 120 }, duties: ['INW'], navOnly: true },
         source: 'Sch 3 (a): 180 days (task book) or 360 days on a commercial vessel ≥24 m while holding Master <45 m NC, including 120 days as officer of the watch on a commercial vessel ≥24 m.' },
       { id: 'mate', label: 'Holding Mate <80m or a non-command certificate', req: { with: 360, without: 720 }, count: ['INW'], navOnly: true, minLength: 24, comm: 'always',
         prereq: ['mate80', 'noncommand'], prereqLabel: 'Mate <80m NC or a non-command seafarer certificate',

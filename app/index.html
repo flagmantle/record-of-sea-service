@@ -642,6 +642,8 @@
   .ring-pct, .ring-days, .entry-days b { letter-spacing: -0.01em !important; }
   .bd-sub { margin: 8px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); font-weight: 500; }
   #tabService { padding-bottom: 74px; }
+  .sub-conds { margin: -2px 0 10px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+  #ticketSubDaysLabel { white-space: nowrap; padding-left: 10px; }
 </style>
 </head>
 <body>
@@ -735,6 +737,7 @@
 
     <div class="sub-progress" id="ticketSubProgress" style="display:none;">
       <div class="bar-label"><span id="ticketSubLabel"></span><span id="ticketSubDaysLabel"></span></div>
+      <div class="sub-conds" id="ticketSubConds"></div>
       <div class="bar-track"><div class="bar-fill" id="ticketSubProgressFill"></div></div>
     </div>
 
@@ -1191,6 +1194,17 @@
       subWithoutTaskBook: function () { var p = P(); return p.sub ? p.sub.req.without : 0; },
       subLabel: function () { var p = P(); return p.sub ? p.sub.label : ''; },
       subPhrase: function () { var p = P(); return p.sub ? p.sub.phrase : ''; },
+      // What a day needs to count towards the "of which" minimum, built from the pathway's own limits
+      subConds: function () {
+        var p = P(), s = p.sub; if (!s) return '';
+        var v = (p.comm === 'always' ? 'a commercial vessel' : 'a vessel') + (p.minLength ? ' ' + p.minLength + ' m or longer' : '');
+        var w = []; if (p.minPower) w.push(p.minPower + ' kW or more'); if (s.inboardDiesel) w.push('an inboard diesel engine');
+        if (w.length) v += ' with ' + w.join(' and ');
+        var t = 'Counts on ' + v;
+        if (s.navOnly) t += ', while underway or freeing a vessel aground';
+        if (p.prereqLabel) t += ', after you got your ' + p.prereqLabel;
+        return t + '.';
+      },
       minLength: function () { return P().minLength; },
       minPower: function () { return P().minPower; },
       inboard: function () { return !!P().inboardDiesel; },
@@ -1834,7 +1848,7 @@
       ticketSubDaysLabel.textContent = R.fmtDays(subLogged) + ' / ' + subRequired + ' days';
       ticketSubProgressFill.style.width = Math.min(100, Math.round((subLogged / subRequired) * 100)) + '%';
       ticketSubProgressFill.classList.toggle('complete', subLogged >= subRequired);
-      ticketSubLabel.textContent = ticket.subLabel || '';
+      ticketSubLabel.textContent = ticket.subLabel || ''; $('ticketSubConds').textContent = ticket.subConds || '';
     } else {
       ticketSubProgress.style.display = 'none';
     }
@@ -1870,7 +1884,7 @@
       if (over >= 1 && res.met) bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.effective) + '</b> days count<p class="bd-sub">You have ' + R.fmtDays(res.qualifying) + ' eligible days, more than the ' + required + ' needed.</p></div>';
       else if (over >= 1 && res.subRequired) {
         var otherCap = Math.max(0, required - res.subRequired);
-        bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.effective) + '</b> days count so far<p class="bd-sub">You have ' + R.fmtDays(res.qualifying) + ' eligible days, but at least ' + res.subRequired + ' must be ' + escapeHtml(ticket.subPhrase || 'of the required type') + '. Only ' + otherCap + ' of your other days can be used, so the extra ' + R.fmtDays(over) + ' won\u2019t move your progress. What you need now is ' + R.fmtDays(res.subShort) + ' more days ' + escapeHtml(ticket.subPhrase || '') + '.</p></div>';
+        bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.effective) + '</b> days count so far<p class="bd-sub">You have ' + R.fmtDays(res.qualifying) + ' eligible days, but at least ' + res.subRequired + ' must be ' + escapeHtml((ticket.subPhrase || 'of the required type').replace(/^as /, '')) + '. Only ' + otherCap + ' of your other days can be used, so the extra ' + R.fmtDays(over) + ' won\u2019t move your progress. What you need now is ' + R.fmtDays(res.subShort) + ' more days ' + escapeHtml(ticket.subPhrase || '') + '.</p></div>';
       } else bh += '<div class="bd-row ok"><b>' + R.fmtDays(res.effective) + '</b> days count so far</div>';
       var wk = Object.keys(wait), nk = Object.keys(no);
       if (wk.length) bh += '<div class="bd-row wait"><b>' + R.fmtDays(wk.reduce(function (n, k) { return n + wait[k].days; }, 0)) + '</b> days need a detail from you<ul>' + wk.map(function (k) { return row(wait[k], true); }).join('') + '</ul></div>';

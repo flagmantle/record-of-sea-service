@@ -92,12 +92,12 @@
     { id: 'master45', name: 'Master <45m NC', group: 'Deck', cls: 'deck', nu: 0.15, pathways: [
       { id: 'std', label: 'Holding Master <24m or Mate <80m', req: { with: 180, without: 360 }, count: ['D', 'DE', 'INW'], pending: ['GPH'], minLength: 12, comm: 'always',
         prereq: ['master24', 'mate80'], prereqLabel: 'Master <24m NC or Mate <80m NC',
-        sub: { label: 'In charge of a navigational watch', phrase: 'in charge of a navigational watch', req: { with: 120, without: 240 }, duties: ['INW'], navOnly: true },
+        sub: { label: 'In Charge of a Navigational Watch (INW)', phrase: 'In Charge of a Navigational Watch (INW)', req: { with: 120, without: 240 }, duties: ['INW'], navOnly: true },
         source: 'Sch 3: 180 days (task book) or 360 days on a commercial vessel ≥12 m while holding Master <24 m NC or Mate <80 m NC, including 120 / 240 days as person in charge of a navigational watch.' } ] },
     { id: 'master100', name: 'Master <100m NC', group: 'Deck', cls: 'deck', nu: 0.15, pathways: [
       { id: 'm45', label: 'Holding Master <45m', req: { with: 180, without: 360 }, count: ['D', 'DE', 'INW'], pending: ['GPH'], minLength: 24, comm: 'always',
         prereq: ['master45', 'master35'], prereqLabel: 'Master <45m NC (or the old Master <35m NC)',
-        sub: { label: 'Officer of the watch on vessels ≥24 m', phrase: 'as officer of the watch', req: { with: 120, without: 120 }, duties: ['INW'], navOnly: true },
+        sub: { label: 'Officer of the Watch (INW)', phrase: 'as Officer of the Watch (INW)', req: { with: 120, without: 120 }, duties: ['INW'], navOnly: true },
         source: 'Sch 3 (a): 180 days (task book) or 360 days on a commercial vessel ≥24 m while holding Master <45 m NC, including 120 days as officer of the watch on a commercial vessel ≥24 m.' },
       { id: 'mate', label: 'Holding Mate <80m or a non-command certificate', req: { with: 360, without: 720 }, count: ['INW'], navOnly: true, minLength: 24, comm: 'always',
         prereq: ['mate80', 'noncommand'], prereqLabel: 'Mate <80m NC or a non-command seafarer certificate',
